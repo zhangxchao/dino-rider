@@ -1375,10 +1375,15 @@ export class Boss {
         this.addZone({ x: pl.pos.x, z: pl.pos.z + 1, r: 7.5, life: 4 + ph * 0.5, pull: 4.5 + ph * 1.5, core: 2.6, dps: 0.3, color: 0xe0b060, fx: 'sand' });
         g.audio.play('quake', { volume: 0.7 });
         return true;
-      case 'sandstorm':
-        // 沙暴吐息：三波扇形沙弹，每波留一条安全缝
-        P.waves = 3; P.gap = 0.55; P.dur = 0.6 + P.waves * P.gap + 0.5;
-        this.warn(0.45);
+      case 'chargeBite':
+        // 蓄力咬：张嘴蓄力（盯着玩家横移），然后猛扑过去一口咬下；伤害固定 20（随难度倍率）
+        P.windup = 1.3 * fast; P.lunge = 0.32;
+        P.dur = P.windup + P.lunge + 0.9;
+        P.sx = this.pos.x; P.sz = this.pos.z; P.r = 4.6;
+        P.tele = g.tele.add({ shape: 'circle', x: pl.pos.x, z: pl.pos.z, radius: P.r, duration: P.windup + P.lunge, color: 0xff3030 });
+        P.teles.push(P.tele);
+        g.audio.play('bossRoar', { volume: 0.5, pitch: 1.3 });
+        this.warn(0.5);
         return true;
 
       // —— 冰霜巨人：冰冻减速 + 重击 ——
@@ -1568,25 +1573,38 @@ export class Boss {
       case 'quicksand':
         return { tx: this.pos.x };
 
-      case 'sandstorm': {
-        while (P.count < P.waves && P.t >= 0.6 + P.count * P.gap) {
-          const n = 12 + ph * 2;
-          const base = Math.atan2(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
-          const spread = THREE.MathUtils.degToRad(110);
-          const gapI = Math.floor(rand(2, n - 3));
-          this.model.muzzle.getWorldPosition(_v);
-          _v.y = g.heightAt(_v.x, _v.z);
-          for (let i = 0; i < n; i++) {
-            if (i === gapI || i === gapI + 1) continue; // 安全缝
-            const a = base + (i / (n - 1) - 0.5) * spread;
-            _dir.set(Math.sin(a), 0, Math.cos(a));
-            g.projectiles.spawn({ kind: 'borb', owner: 'enemy', pos: _v, dir: _dir, speed: 17, dmg: this.dmg * 0.45, radius: 0.85, life: 3.5, color: 0xe8c070, hover: 1.4, knock: 9 });
-          }
-          P.count++;
-          g.fx.dust.burst(_v, { count: 16, speed: 10, life: 0.8, size: 1.6, sizeEnd: 3.5, color: 0xe0c080, alpha: 0.6, dir: _dir.set(Math.sin(base), 0.1, Math.cos(base)), spread: 0.6 });
-          g.audio.play('whoosh', { volume: 0.7, pitch: 0.6 });
+      case 'chargeBite': {
+        if (P.t < P.windup) {
+          // 蓄力：咬合点跟着玩家走，巨蠕往后缩一点攒劲
+          P.tx = pl.pos.x; P.tz = pl.pos.z;
+          g.tele.move(P.tele, P.tx, P.tz);
+          if (Math.random() < 0.5) g.fx.dust.burst(this.pos, { count: 2, speed: 3, life: 0.6, size: 1.2, sizeEnd: 2.5, color: g.dustColor, alpha: 0.6, radius: this.radius, up: 2 });
+          return { tx: damp(this.pos.x, pl.pos.x, 2, dt), tz: pl.pos.z + this.anchorD + 3 };
         }
-        return { tx: this.pos.x };
+        const k = Math.min(1, (P.t - P.windup) / P.lunge);
+        if (k < 1 || !P.fired) {
+          // 猛扑：从原位冲到咬合点前方
+          const e = k * k;
+          this.pos.x = P.sx + (P.tx - P.sx) * e;
+          this.pos.z = P.sz + (P.tz + this.radius * 0.6 - P.sz) * e;
+          this.vel.set(0, 0, 0);
+          if (k >= 1 && !P.fired) {
+            P.fired = true;
+            _v.set(P.tx, g.heightAt(P.tx, P.tz), P.tz);
+            const d = Math.hypot(pl.pos.x - P.tx, pl.pos.z - P.tz);
+            if (d < P.r + pl.radius * 0.4 && grounded()) {
+              _dir.set(pl.pos.x - P.tx, 0, pl.pos.z - P.tz).normalize();
+              pl.takeDamage(20 * (this.dmg / this.def.dmg), { dir: _dir, knock: 12, attacker: this, kind: 'melee' });
+            } else if (d < P.r + 2.4) g.onPerfect(pl.pos);
+            g.fx.rings.ring(_v, { r0: 1, r1: P.r + 1.5, life: 0.45, color: 0xffd080 });
+            g.fx.dust.burst(_v, { count: 30, speed: 9, life: 1, size: 1.6, sizeEnd: 3.5, color: g.dustColor, alpha: 0.65, up: 5 });
+            g.audio.play('bite', { volume: 1, pitch: 0.6 });
+            g.audio.play('stomp', { volume: 0.8, pitch: 0.7 });
+            g.shakeAt(_v, 0.4);
+          }
+          return { drive: true };
+        }
+        return null; // 咬完爬回原位
       }
 
       case 'icicles':

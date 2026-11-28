@@ -1955,38 +1955,153 @@ function buildColosseum(ctx) {
     }
   }
 
-  // 观众：每级台阶站一圈彩色小方块，随机轻轻起伏欢呼
+  // 观众：一个个小人（长袍下身 / 上身 / 头 / 头发 / 两条胳膊），大多坐着；
+  // 平时拍手、挥手、聊天晃动，人浪扫过时站起来举手，场上出大招 / 有人倒下时全场站起来欢呼（world.cheer）
   const rowsN = STEPS;
   const spec = [];
+  const pick = (arr) => arr[Math.floor(ctx.rand() * arr.length)];
+  const ROBES = [0xf2ece0, 0xe8e0cc, 0xf6f2ea, 0xdcd2bc, 0xc43a3a, 0x3a5ab4, 0xd8b040, 0x7a3a9a, 0x3a8a5a, 0xc8743a, 0x8a5a3a, 0x5a6a7a, 0xa02a4a];
+  const SKINS = [0xf2d0b0, 0xe8b890, 0xd09a70, 0xb07850, 0x8a5a3a, 0x6a4028];
+  const HAIRS = [0x1a1410, 0x3a2414, 0x5a3a1a, 0x8a6a3a, 0xc8a060, 0x9a9a9a, 0xe0e0e0, 0x6a2a14];
   for (let i = 1; i < rowsN; i++) {
-    const rr = R + i * RUN + RUN * 0.45;
-    const n = Math.round((TAU * rr) / (hi ? 1.25 : 2.0));
+    const rr = R + i * RUN + RUN * 0.5;
+    const n = Math.round((TAU * rr) / (hi ? 0.95 : 1.6));
     for (let k = 0; k < n; k++) {
-      const a = (k / n) * TAU + ctx.rand() * 0.04;
-      if (Math.abs(Math.sin(a)) < 0.04 && i < 3) continue;       // 门口那几格留空
-      spec.push({ x: Math.cos(a) * rr, z: Math.sin(a) * rr, y: WALL + i * RISE, a, ph: ctx.rand() * 6.28 });
+      if (ctx.rand() < 0.07) continue;                            // 零星空座
+      const a = (k / n) * TAU + (ctx.rand() - 0.5) * 0.012;
+      if (Math.abs(Math.sin(a)) < 0.05 && i < 3) continue;       // 门口那几格留空
+      const fan = ctx.rand();
+      spec.push({
+        x: Math.cos(a) * rr, z: Math.sin(a) * rr, y: WALL + i * RISE, a,
+        face: Math.atan2(-Math.cos(a), -Math.sin(a)) + (ctx.rand() - 0.5) * 0.5,
+        ph: ctx.rand() * TAU, sp: 0.7 + ctx.rand() * 0.8,
+        h: 0.86 + ctx.rand() * 0.26, w: 0.85 + ctx.rand() * 0.35,
+        // 性格：0 安静坐着 / 1 拍手 / 2 挥手 / 3 挥拳呐喊 / 4 摇旗（A 红 / B 绿，看坐在哪一边）
+        kind: fan < 0.32 ? 0 : fan < 0.6 ? 1 : fan < 0.78 ? 2 : fan < 0.94 ? 3 : 4,
+        stand: 0, side: Math.cos(a) < 0 ? 0 : 1,
+      });
     }
   }
-  const body = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 1.0, 0.5), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), spec.length);
-  const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), new THREE.MeshStandardMaterial({ color: 0xe8c29a, flatShading: true, roughness: 0.9 }), spec.length);
-  const cols2 = [0xc43a3a, 0x3a6ac4, 0xe0c040, 0xf0f0e8, 0x7a3ab4, 0x3aa46a, 0xd88a3a, 0x9a9aa4];
-  const col = new THREE.Color();
-  spec.forEach((s, i) => body.setColorAt(i, col.set(cols2[Math.floor(ctx.rand() * cols2.length)]).multiplyScalar(0.85 + ctx.rand() * 0.3)));
-  const place = (i, bob) => {
-    const s = spec[i];
-    q.setFromEuler(e.set(0, -s.a + Math.PI / 2, 0));
-    v.set(s.x, s.y + 0.5 + bob, s.z); m4.compose(v, q, sc); body.setMatrixAt(i, m4);
-    v.set(s.x, s.y + 1.18 + bob, s.z); m4.compose(v, q, sc); head.setMatrixAt(i, m4);
+  const N = spec.length;
+  const mkInst = (geo, color, n = N) => {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.88 }), n);
+    m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
+    root.add(m);
+    return m;
   };
-  for (let i = 0; i < spec.length; i++) place(i, 0);
-  body.castShadow = false; head.castShadow = false;
-  root.add(body, head);
+  const skirtGeo = new THREE.CylinderGeometry(0.2, 0.29, 1, 7).translate(0, 0.5, 0);           // 下身长袍，原点在脚底
+  const lapGeo = new THREE.BoxGeometry(0.42, 0.16, 0.5).translate(0, 0, 0.22);                 // 坐着时的大腿
+  const torsoGeo = new THREE.CylinderGeometry(0.25, 0.2, 0.58, 7).translate(0, 0.29, 0);
+  const headGeo = new THREE.IcosahedronGeometry(0.16, 1);
+  const hairGeo = new THREE.SphereGeometry(0.175, 8, 5, 0, TAU, 0, Math.PI * 0.55);
+  const armGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.52, 5).translate(0, -0.26, 0);        // 原点在肩膀
+  const skirt = mkInst(skirtGeo, 0xffffff), lap = mkInst(lapGeo, 0xffffff), torso = mkInst(torsoGeo, 0xffffff);
+  const headM = mkInst(headGeo, 0xffffff), hair = mkInst(hairGeo, 0xffffff);
+  const armL = mkInst(armGeo, 0xffffff), armR = mkInst(armGeo, 0xffffff);
+  const flagIdx = [];
+  spec.forEach((s, i) => { if (s.kind === 4) { s.flag = flagIdx.length; flagIdx.push(i); } });
+  const stickGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.1, 4).translate(0, 0.55, 0);
+  const clothGeo = new THREE.PlaneGeometry(0.62, 0.4, 3, 1).translate(0.31, 0.88, 0);
+  const sticks = mkInst(stickGeo, 0x6a4a2a, Math.max(1, flagIdx.length));
+  const cloth = new THREE.InstancedMesh(clothGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.8, side: THREE.DoubleSide }), Math.max(1, flagIdx.length));
+  cloth.frustumCulled = false; root.add(cloth);
+  sticks.count = cloth.count = flagIdx.length;
+  const col = new THREE.Color();
+  spec.forEach((s, i) => {
+    const robe = col.set(pick(ROBES)).multiplyScalar(0.82 + ctx.rand() * 0.3);
+    skirt.setColorAt(i, robe); lap.setColorAt(i, robe);
+    torso.setColorAt(i, ctx.rand() < 0.6 ? robe : col.set(pick(ROBES)).multiplyScalar(0.85 + ctx.rand() * 0.25));
+    const skin = pick(SKINS), sleeve = ctx.rand() < 0.5 ? null : pick(ROBES);
+    headM.setColorAt(i, col.set(skin));
+    // 一半人光着胳膊，一半穿长袖
+    const arm = sleeve === null ? col.set(skin) : col.set(sleeve).multiplyScalar(0.85);
+    armL.setColorAt(i, arm); armR.setColorAt(i, arm);
+    hair.setColorAt(i, col.set(pick(HAIRS)));
+  });
+  flagIdx.forEach((i, k) => cloth.setColorAt(k, col.set(spec[i].side ? 0x2ab04a : 0xd02a2a)));
+  const B = new THREE.Matrix4(), L = new THREE.Matrix4(), W = new THREE.Matrix4();
+  const qL = new THREE.Quaternion(), vL = new THREE.Vector3(), sL = new THREE.Vector3(), sB = new THREE.Vector3();
+  const one = new THREE.Vector3(1, 1, 1);
+  const put = (mesh, i, x, y, z, rx, ry, rz, sx = 1, sy = 1, sz = 1) => {
+    qL.setFromEuler(e.set(rx, ry, rz));
+    L.compose(vL.set(x, y, z), qL, sL.set(sx, sy, sz));
+    W.multiplyMatrices(B, L);
+    mesh.setMatrixAt(i, W);
+  };
+  let excite = 0, waveA = -10, waveT = 6;
+  const place = (i, t) => {
+    const s = spec[i];
+    const tt = t * s.sp + s.ph;
+    // 人浪：一段角度扫过看台
+    let wv = 0;
+    if (waveA > -5) { let d = ((s.a - waveA) % TAU + TAU * 1.5) % TAU - Math.PI; wv = Math.max(0, 1 - Math.abs(d) / 0.35); }
+    const ex = Math.min(1, excite * (0.6 + 0.4 * Math.sin(s.ph * 3)));
+    const wantStand = Math.max(wv, ex > 0.35 ? 1 : 0, s.kind === 3 ? 0.35 + 0.35 * Math.max(0, Math.sin(tt * 0.31)) : 0);
+    s.stand += (wantStand - s.stand) * 0.25;
+    const st = s.stand;
+    const hop = (ex > 0.5 ? Math.max(0, Math.sin(tt * 9)) * 0.18 * ex : 0) + wv * 0.12;
+    const sway = Math.sin(tt * 1.3) * 0.06;
+    q.setFromEuler(e.set(0, s.face + sway * 0.6, 0));
+    B.compose(v.set(s.x, s.y + hop, s.z), q, sB.set(s.w, s.h, s.w));
+    const hip = 0.42 + 0.36 * st;
+    put(skirt, i, 0, 0, 0, 0, 0, 0, 1, hip, 1);
+    put(lap, i, 0, hip - 0.04, 0, 0, 0, 0, 1, 1, Math.max(0.05, 1 - st));
+    const lean = 0.08 * (1 - st) + sway * 0.5 + (s.kind === 3 ? 0.12 * Math.max(0, Math.sin(tt * 4)) : 0) - ex * 0.1;
+    put(torso, i, 0, hip, 0, lean, 0, sway);
+    const sh = hip + 0.52, hy = hip + 0.78;
+    const nod = Math.sin(tt * 2.1) * 0.08;
+    put(headM, i, 0, hy, lean * 0.3, nod, 0, 0);
+    put(hair, i, 0, hy + 0.03, lean * 0.3 - 0.02, nod - 0.25, 0, 0);
+    // 胳膊姿势：rx 往前抬（负值向上），rz 往外张
+    let lx = 0.15, lz = 0.12, rx = 0.15, rz = -0.12;
+    const up = Math.max(wv, ex > 0.35 ? ex : 0);
+    if (up > 0.05) {                                       // 举双手欢呼
+      const sh2 = Math.sin(tt * 12) * 0.25;
+      lx = rx = -2.7 * up; lz = 0.35 + sh2; rz = -0.35 - sh2;
+    } else if (s.kind === 1) {                             // 拍手
+      const c = Math.sin(tt * 11);
+      lx = rx = -1.05; lz = -0.25 - 0.22 * c; rz = 0.25 + 0.22 * c;
+    } else if (s.kind === 2) {                             // 挥一只手
+      rx = -2.6; rz = -0.3 - 0.5 * Math.sin(tt * 5);
+    } else if (s.kind === 3) {                             // 挥拳
+      const p = Math.max(0, Math.sin(tt * 4));
+      rx = -1.4 - 1.4 * p; rz = -0.2;
+    } else if (s.kind === 4) {                             // 摇旗
+      rx = -2.3 + 0.35 * Math.sin(tt * 3); rz = -0.2;
+    } else {                                               // 坐着聊天：一只手搭在腿上 / 比划
+      lx = 0.6; rx = 0.5 + 0.3 * Math.max(0, Math.sin(tt * 1.7)); rz = -0.2;
+    }
+    put(armL, i, 0.27, sh, 0, lx, 0, lz);
+    put(armR, i, -0.27, sh, 0, rx, 0, rz);
+    if (s.flag !== undefined) {
+      // 旗子拿在右手上：跟着右臂一起转
+      qL.setFromEuler(e.set(rx, 0, rz));
+      L.compose(vL.set(-0.27, sh, 0), qL, one);
+      W.multiplyMatrices(B, L);
+      L.compose(vL.set(0, -0.5, 0), q.identity(), one);
+      W.multiply(L);
+      L.makeRotationX(-rx * 0.85);
+      W.multiply(L);
+      sticks.setMatrixAt(s.flag, W);
+      L.makeRotationY(Math.sin(tt * 6) * 0.5);
+      W.multiply(L);
+      cloth.setMatrixAt(s.flag, W);
+    }
+  };
+  for (let i = 0; i < N; i++) place(i, 0);
+  const parts = [skirt, lap, torso, headM, hair, armL, armR, sticks, cloth];
   let phase = 0;
+  ctx.cheer = (amt) => { excite = Math.min(1.4, excite + amt); };
   ctx.updaters.push((dt, t) => {
-    // 每帧只更新 1/6 的观众
-    phase = (phase + 1) % 6;
-    for (let i = phase; i < spec.length; i += 6) place(i, Math.max(0, Math.sin(t * 3.2 + spec[i].ph)) * 0.22);
-    body.instanceMatrix.needsUpdate = true; head.instanceMatrix.needsUpdate = true;
+    excite = Math.max(0, excite - dt * 0.35);
+    // 时不时来一圈人浪（大约 7 秒扫完一圈）
+    waveT -= dt;
+    if (waveT <= 0 && waveA < -5) { waveA = ctx.rand() * TAU; waveT = 7; }
+    if (waveA > -5) { waveA += dt * 0.9; if (waveT <= 0) { waveA = -10; waveT = 10 + ctx.rand() * 10; } }
+    // 每帧更新 1/3 的观众（动作按绝对时间算，跳帧不会抖）
+    phase = (phase + 1) % 3;
+    for (let i = phase; i < N; i += 3) place(i, t);
+    for (const m of parts) m.instanceMatrix.needsUpdate = true;
   });
 
   // 沙地：自己铺一块平整的圆形沙地（地形网格有细微起伏，会让地面标记断断续续），再画几圈标记
@@ -2114,6 +2229,8 @@ export function createWorld(biome = 'jungle', scene, opts = {}) {
     fogColor: horizon.clone(),
     // 水面 / 岩浆高度（玩法层可选用：如判断涉水）
     waterLevel: biome === 'lawn' ? null : biome === 'jungle' ? POND.water : biome === 'swamp' ? SWAMP_WATER : biome === 'frost' ? LAKE.level : null,
+    /** 斗兽场观众欢呼（0..1，叠加后慢慢回落）；别的场景没有观众，什么也不做 */
+    cheer(v) { if (ctx.cheer) ctx.cheer(v); },
     update(dt, t, focus) {
       if (disposed) return;
       const f = focus ? _focus.set(focus.x, focus.y, focus.z) : ORIGIN;

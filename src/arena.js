@@ -6,7 +6,8 @@
 //  · 普通恐龙 / 变异恐龙只有在「恐龙加强框」里打开了大招 / 远古觉醒，才能放出来
 // =====================================================================
 import * as THREE from 'three';
-import { DINOS, PETS, ENEMIES, BOSSES, TITANS, GEM, PET_RULES } from './data.js';
+import { DINOS, PETS, ENEMIES, BOSSES, TITANS, GEM, PET_RULES, DARK_TIERS } from './data.js';
+import { Hazards, startMove, runMove, BOSS_REST } from './arenaBoss.js';
 import { createWorld, COLOSSEUM_R } from './world.js';
 import { createDinoModel } from './models/dinos.js';
 import { createEnemyModel, createBossModel } from './models/enemies.js';
@@ -20,9 +21,12 @@ import { updateBend } from './bend.js';
 //  名册
 // ---------------------------------------------------------------------
 export const BOSS_KEYS = ['spider', 'sandworm', 'frostGiant', 'hydra', 'magmaGolem', 'overlord', 'mantis'];
-export const DARK_KEYS = ['darkLizard', 'darkWyvern'];
-export const KINDS = ['dino', 'pet', 'titan', 'boss', 'dark'];
-export const KIND_ICON = { dino: '🦖', pet: '🧬', titan: '🗿', boss: '👑', dark: '🕷️' };
+/** 黑化小怪：宠物模式里出现的全部黑化怪（三档 + 捕蝇草） */
+export const DARK_KEYS = [...DARK_TIERS[1], ...DARK_TIERS[2], ...DARK_TIERS[3], 'darkFlytrap'];
+/** 普通小怪：跑道里的小兵（剧毒小蛛不会走路，只在蛛后的「蛛卵孵化」里出现） */
+export const MINION_KEYS = Object.keys(ENEMIES).filter((k) => !DARK_KEYS.includes(k) && !TITANS.includes(k) && k !== 'spiderling');
+export const KINDS = ['dino', 'pet', 'titan', 'boss', 'dark', 'minion'];
+export const KIND_ICON = { dino: '🦖', pet: '🧬', titan: '🗿', boss: '👑', dark: '🕷️', minion: '👹' };
 /** 恐龙加强框里的数值：战力宝石 +800 血，黑心宝石 +2000 血（同宠物首领的黑化宝石） */
 export const BOOST = { powerHp: 800, blackHp: PET_RULES.bossGemHp, gemMax: GEM.max };
 export const TEAM_MAX = 5;
@@ -33,6 +37,7 @@ export function creatureIds(kind) {
   if (kind === 'pet') return PETS.map((d) => d.id);
   if (kind === 'titan') return [...TITANS];
   if (kind === 'boss') return [...BOSS_KEYS];
+  if (kind === 'minion') return [...MINION_KEYS];
   return [...DARK_KEYS];
 }
 
@@ -50,10 +55,40 @@ export function creatureInfo(id) {
   }
   const e = ENEMIES[id];
   if (e) {
-    const kind = TITANS.includes(id) ? 'titan' : 'dark';
-    return { id, kind, def: e, name: e.name, hp: e.hp, atk: e.dmg, dfn: 0, speed: e.speed, reach: (e.atkRange || 2.5) * 0.6, atkCd: e.atkCd || 1.5, canBoost: false };
+    const kind = TITANS.includes(id) ? 'titan' : DARK_KEYS.includes(id) ? 'dark' : 'minion';
+    // 远程小怪（弓手 / 法师 / 小鬼…）站远一点射弹丸
+    const reach = e.ranged ? e.ranged.range * 0.45 : (e.atkRange || 2.5) * 0.6;
+    return { id, kind, def: e, name: e.name, hp: e.hp, atk: e.dmg, dfn: 0, speed: e.speed, reach, atkCd: e.atkCd || 1.5, canBoost: false };
   }
   return null;
+}
+
+/** 选战士的弹窗（选择界面和战斗中「更换」共用） */
+export function pickerHtml(title, kind, thumbs) {
+  const portrait = (info) => {
+    const img = thumbs && thumbs.dino[info.id];
+    return img ? `<img src="${img}" alt="">` : `<div class="emo">${KIND_ICON[info.kind]}</div>`;
+  };
+  return `<div class="ar-pick-box panel">
+    <div class="ph"><h3>${title}</h3><button class="btn ghost small" data-close>✕</button></div>
+    <div class="tabs">${KINDS.map((k) => `<div class="tab ${kind === k ? 'active' : ''}" data-kind="${k}">${KIND_ICON[k]} ${t('arena.kind.' + k)}</div>`).join('')}</div>
+    <div class="card-grid">${creatureIds(kind).map((id) => {
+      const info = creatureInfo(id);
+      return `<div class="card" data-id="${id}">${portrait(info)}<div class="nm">${info.name}</div></div>`;
+    }).join('')}</div>
+  </div>`;
+}
+
+/** 把选人弹窗挂到 el 上；onPick(id) 选中，onClose() 关闭 */
+export function mountPicker(el, { title, kind, thumbs, onPick, onClose }) {
+  const draw = () => {
+    el.classList.remove('hidden');
+    el.innerHTML = pickerHtml(title, kind, thumbs);
+    el.querySelector('[data-close]').addEventListener('click', onClose);
+    el.querySelectorAll('[data-kind]').forEach((tb) => tb.addEventListener('click', () => { kind = tb.dataset.kind; draw(); }));
+    el.querySelectorAll('[data-id]').forEach((c) => c.addEventListener('click', () => onPick(c.dataset.id)));
+  };
+  draw();
 }
 
 // ---------------------------------------------------------------------
@@ -167,11 +202,16 @@ const R = COLOSSEUM_R;
 const FLOOR = 0.3;                   // 沙地高度
 const _a = new THREE.Vector3();
 const _col = new THREE.Color();
+let UID = 0;
+/** 单挑保底：开场这么多秒内被打死算「刚上场就被秒杀」，不保底 */
+const OPENING_KILL = 2;
 
 class Fighter {
   constructor(arena, slot, team, index, count) {
     this.arena = arena;
     this.team = team;
+    this.uid = ++UID;
+    this.slot = slot;
     this.info = creatureInfo(slot.id);
     const info = this.info;
     const b = { ...emptyBoost(), ...(slot.boost || {}) };
@@ -214,7 +254,12 @@ class Fighter {
     this.fever = 0;
     this.slow = 0;
     this.target = null; this.retarget = 0;
-    this.bossCd = 4 + Math.random() * 3; this.bossK = 0;
+    this.bossCd = 1.2 + Math.random() * 1.2; this.bossK = Math.floor(Math.random() * 3);
+    this.bm = null;                  // 首领正在放的招式（arenaBoss.js）
+    this.lift = 0; this.burrowK = 0; this.hidden = false; this.vanish = false;
+    this.castOnce = false;           // 单挑保底：这只是不是已经放过一次技能 / 首领招式
+    this.guard = false; this.guardT = 0;
+    this.summoned = false; this.owner = null;
     this.controlled = false;
     this.anim = { t: 0, move: 0, air: false, attack: -1, skill: -1, hurt: 0, dead: 0, pattern: null, phase: 1, burrow: 0 };
     this.moveAmt = 0;
@@ -229,12 +274,14 @@ class Fighter {
 
   /** 受到伤害：def + 觉醒减伤 + 堡垒减伤；返回实际伤害 */
   takeHit(raw, from, o = {}) {
-    if (this.dead || raw <= 0) return 0;
+    if (this.dead || raw <= 0 || this.hidden) return 0;
     const A = this.arena;
+    if (this.guard) { if (!o.quiet) A.floatText(this, t('arena.guard'), 'heal'); return 0; }
     let red = clamp(this.dfn + (this.awakeT > 0 ? 0.3 : 0) + (this.buffs.fortress ? this.buffs.fortress.v : 0), 0, 0.92);
     if (this.awakeT > 0 && this.awakeInvuln > 0) red = 1;
     const dmg = Math.max(1, Math.round(raw * (1 - red)));
     if (red >= 1) return 0;
+    const fullHit = this.hp >= this.maxHp && dmg >= this.maxHp;
     this.hp -= dmg;
     this.hurtT = 1; this.flashT = 0.12;
     this.fever = Math.min(100, this.fever + 3);
@@ -244,6 +291,7 @@ class Fighter {
       if (this.buffs.fortress && this.buffs.fortress.thorns && !o.thorn) from.takeHit(dmg * this.buffs.fortress.thorns, this, { thorn: true });
     }
     A.floatDmg(this, dmg, from ? from.team : this.team === 'A' ? 'B' : 'A', o.big);
+    if (o.big) A.world.cheer(0.18);
     if (o.stun) this.stun = Math.max(this.stun, o.stun);
     if (o.knock && from) {
       _a.subVectors(this.pos, from.pos).setY(0).normalize();
@@ -251,12 +299,38 @@ class Fighter {
     }
     if (o.poison) this.dot = { t: o.poison, dps: Math.max(1, o.dps || dmg * 0.4), kind: 'poison', from };
     if (o.burn) this.dot = { t: o.burn, dps: Math.max(1, o.dps || dmg * 0.3), kind: 'burn', from };
-    if (this.hp <= 0) this.die(from);
+    if (o.slow) this.slow = Math.max(this.slow, o.slow);
+    if (this.hp <= 0 && !this.lastStand(fullHit)) this.die(from);
     return dmg;
   }
 
+  /**
+   * 单挑保底：两边都至少能放一次技能。还没放过技能就要被打死时，留 1 滴血、清掉眩晕，
+   * 立刻放出技能，技能放完之前不吃伤害。开场 2 秒内被打死、或者满血被一下打死（秒杀）不保底。
+   */
+  lastStand(oneShot) {
+    const A = this.arena;
+    if (A.cfg.mode !== 'duel' || this.castOnce || this.summoned || this.dead) return false;
+    if (!(this.hasSkill || this.kind === 'boss')) return false;
+    if (oneShot || A.time < OPENING_KILL) return false;
+    this.hp = 1; this.stun = 0; this.atkT = -1;
+    this.guard = true; this.guardT = 0.4;
+    if (this.kind === 'boss') { if (!this.bm) this.startBossMove(); }
+    else {
+      const foes = A.teams[this.team === 'A' ? 'B' : 'A'];
+      if (!this.target || this.target.dead) this.pickTarget(foes);
+      this.sk = null; this.skillCd = 0;
+      this.tryCastSkill(foes, false);
+    }
+    this.castOnce = true;
+    A.banner(this, t('arena.lastStand', { name: this.name }));
+    return true;
+  }
+
   die() {
-    this.hp = 0; this.dead = true; this.deadT = 0; this.sk = null; this.atkT = -1;
+    if (this.bm) this.endBossMove();
+    this.hp = 0; this.dead = true; this.deadT = 0; this.sk = null; this.atkT = -1; this.guard = false;
+    for (const s of this.arena.fighters) if (s.owner === this && !s.dead) s.die();
     this.root.scale.setScalar(this.baseScale);
     this.arena.fx.burst(this.pos, { n: 26, speed: 7, up: 6, color: 0xffe0a0, life: 0.9 });
     this.arena.onDeath(this);
@@ -275,7 +349,7 @@ class Fighter {
   pickTarget(foes) {
     let best = null, bd = 1e9;
     for (const f of foes) {
-      if (f.dead) continue;
+      if (f.dead || f.hidden) continue;
       const d = this.pos.distanceTo(f.pos) - f.radius;
       if (d < bd) { bd = d; best = f; }
     }
@@ -294,6 +368,8 @@ class Fighter {
       this.flash.setFlash(Math.min(0.5, this.deadT * 0.5), _col.set(0x300000));
       return;
     }
+    // 保底无敌：技能 / 招式放完就结束
+    if (this.guard) { this.guardT -= dt; if (this.guardT <= 0 && !this.sk && !this.bm) this.guard = false; }
     // 计时
     this.atkCd -= dt * this.rate(); this.skillCd -= dt; this.stun -= dt; this.slow -= dt;
     this.hurtT = Math.max(0, this.hurtT - dt * 4);
@@ -304,9 +380,11 @@ class Fighter {
       if (this.dotTick <= 0) {
         this.dotTick = 0.5;
         const d = this.dot;
-        this.hp -= d.dps * 0.5;
-        A.floatDmg(this, Math.round(d.dps * 0.5), d.from ? d.from.team : 'A', false, d.kind);
-        if (this.hp <= 0) { this.die(d.from); return; }
+        if (!this.guard) {
+          this.hp -= d.dps * 0.5;
+          A.floatDmg(this, Math.round(d.dps * 0.5), d.from ? d.from.team : 'A', false, d.kind);
+          if (this.hp <= 0 && !this.lastStand(false)) { this.die(d.from); return; }
+        }
       }
       if (this.dot && this.dot.t <= 0) this.dot = null;
     }
@@ -327,12 +405,12 @@ class Fighter {
 
     // 目标
     this.retarget -= dt;
-    if (!this.target || this.target.dead || this.retarget <= 0) { this.pickTarget(foes); this.retarget = 0.5; }
+    if (!this.target || this.target.dead || this.target.hidden || this.retarget <= 0) { this.pickTarget(foes); this.retarget = 0.5; }
     const tg = this.target;
 
     let moveDir = null, moving = 0;
     const stunned = this.stun > 0;
-    const busy = !!this.sk || this.atkT >= 0;
+    const busy = !!this.sk || !!this.bm || this.atkT >= 0;
 
     if (!stunned) {
       if (this.controlled) {
@@ -342,14 +420,14 @@ class Fighter {
         if (!busy && input.pressed('skill')) this.tryCastSkill(foes, true);
         if (input.pressed('ult')) this.tryAwaken();                    // 觉醒变身不受技能动画限制
         if (!busy && (input.keyPressed('KeyF') || input.keyPressed('Space') || input.keyPressed('T_jump'))) this.tryUlt(foes);
-      } else if (tg && !this.sk) {
+      } else if (tg && !this.sk && !this.bm) {
         const d = this.pos.distanceTo(tg.pos);
         const rng = this.range(tg);
         if (d > rng * 0.9) moveDir = _a.subVectors(tg.pos, this.pos).setY(0).normalize().clone();
         if (!busy) this.ai(foes, tg, d, rng);
       }
       // 自动攻击
-      if (tg && this.atkT < 0 && !this.sk && this.atkCd <= 0) {
+      if (tg && this.atkT < 0 && !this.sk && !this.bm && this.atkCd <= 0) {
         const d = this.pos.distanceTo(tg.pos);
         if (d <= this.range(tg)) { this.atkT = 0; this.atkHit = false; this.atkCd = this.atkCd0; this.atkDur = clamp(this.atkCd0 * 0.55, 0.35, 0.75); }
       }
@@ -365,12 +443,12 @@ class Fighter {
 
     // 移动
     const dashing = this.sk && this.sk.dash;
-    if (moveDir && !stunned && !this.sk && this.atkT < 0.3) {
+    if (moveDir && !stunned && !this.sk && !this.bm && this.atkT < 0.3) {
       const sp = this.spd();
       this.pos.x += moveDir.x * sp * dt; this.pos.z += moveDir.z * sp * dt;
       moving = sp / 8;
       this.heading = turnTo(this.heading, Math.atan2(moveDir.x, moveDir.z), 9 * dt);
-    } else if (tg && !dashing) {
+    } else if (tg && !dashing && !this.bm) {
       this.heading = turnTo(this.heading, Math.atan2(tg.pos.x - this.pos.x, tg.pos.z - this.pos.z), 7 * dt);
     }
     // 击退速度衰减
@@ -378,7 +456,7 @@ class Fighter {
     const kd = Math.exp(-5 * dt); this.vel.x *= kd; this.vel.z *= kd;
     // 互相挤开
     for (const o of A.fighters) {
-      if (o === this || o.dead) continue;
+      if (o === this || o.dead || o.hidden || this.hidden) continue;
       const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z;
       const d = Math.hypot(dx, dz), min = (this.radius + o.radius) * 0.85;
       if (d < min && d > 1e-4) {
@@ -391,8 +469,9 @@ class Fighter {
 
     // 模型
     this.moveAmt = damp(this.moveAmt, clamp(moving, 0, 1.6), 8, dt);
-    this.root.position.set(this.pos.x, FLOOR, this.pos.z);
+    this.root.position.set(this.pos.x, FLOOR + this.lift, this.pos.z);
     this.root.rotation.y = this.heading;
+    this.root.visible = !this.vanish;
     const a = this.anim;
     a.move = this.moveAmt; a.hurt = this.hurtT; a.dead = 0; a.air = !!(this.sk && this.sk.air && this.sk.t > 0.1 && this.sk.t < 0.9);
     a.attack = this.atkT; a.skill = -1; a.pattern = null;
@@ -401,12 +480,14 @@ class Fighter {
       const pats = this.info.def.patterns || [];
       const animMap = this.info.def.anim || {};
       a.pattern = animMap[pats[0]] || pats[0] || null;       // 普通挥击借用第一个招式的动作
-      if (this.bossAnim >= 0) { a.attack = this.bossAnim; a.pattern = this.bossPattern; }
+      if (this.bm) { a.attack = clamp(this.bm.t / this.bm.dur, 0, 1); a.pattern = this.bm.anim; }
+      a.burrow = this.burrowK;
     }
     if (this.kind === 'dino' || this.kind === 'pet') { if (this.sk) a.attack = -1; }
     this.model.update(dt, a);
     // 发光：受击白闪 > 觉醒 > 大招中
     if (this.flashT > 0) this.flash.setFlash(0.55 * this.flashT / 0.12, _col.set(0xffffff));
+    else if (this.guard) this.flash.setFlash(0.35 + 0.15 * Math.sin(this.t * 18), _col.set(0xffffff));
     else if (this.awakeT > 0) this.flash.setFlash(0.3 + 0.12 * Math.sin(this.t * 10), _col.set(AWAKE_COL[this.team]));
     else if (this.stun > 0) this.flash.setFlash(0.25, _col.set(0xffee60));
     else if (this.dot) this.flash.setFlash(0.2, _col.set(this.dot.kind === 'poison' ? 0x6aff3a : 0xff7a20));
@@ -450,6 +531,7 @@ class Fighter {
     A.fx.pillar(this.pos, this.radius * 1.4, 16, 1.2, c);
     A.fx.burst({ x: this.pos.x, y: 1.5, z: this.pos.z }, { n: 60, speed: 11, up: 8, life: 1, color: c });
     A.banner(this, t('arena.awakenCast', { name: this.name }));
+    A.world.cheer(0.7);
     return true;
   }
 
@@ -460,6 +542,7 @@ class Fighter {
     // 终极大招：场上每个敌人都吃一次大伤害并被点燃（烈火四溅）
     this.sk = { type: 'ult', t: 0, dur: 0.9, hit: false };
     A.banner(this, t('arena.ultCast', { name: this.name }));
+    A.world.cheer(0.7);
     return true;
   }
 
@@ -478,6 +561,7 @@ class Fighter {
     }
     if (['frenzy', 'sprint', 'fortress'].includes(sk.type)) o.dur = 0.6;
     this.sk = o;
+    this.castOnce = true;
     void foes; void manual;
     return true;
   }
@@ -584,6 +668,14 @@ class Fighter {
     if (!tg || tg.dead) return;
     if (this.pos.distanceTo(tg.pos) > this.range(tg) * 1.35) return;
     const dmg = this.atkPower() * (0.9 + Math.random() * 0.2);
+    const rg = this.info.def.ranged;
+    if (rg && this.kind !== 'boss') {
+      // 远程小怪：朝目标射一发（弓箭 / 孢子 / 魔法球 / 火球）
+      const ang = Math.atan2(tg.pos.x - this.pos.x, tg.pos.z - this.pos.z);
+      A.haz.shot(this, { x: this.pos.x + Math.sin(ang) * this.radius, z: this.pos.z + Math.cos(ang) * this.radius, y: 1.3, angle: ang, speed: Math.min(rg.speed || 24, 30), dmg, r: 0.45, life: 2.5, color: rg.color || 0xffffff,
+        o: { knock: 1.5, poison: rg.poison || 0, dps: dmg * 0.3 } });
+      return;
+    }
     tg.takeHit(dmg, this, { knock: this.kind === 'boss' ? 3 : 1.5 });
     A.fx.burst({ x: tg.pos.x, y: 1.4, z: tg.pos.z }, { n: 8, speed: 4, up: 3, life: 0.4, color: 0xffd8a0 });
     if (this.kind === 'boss') {
@@ -592,33 +684,30 @@ class Fighter {
     }
   }
 
-  /** 首领专属：每隔一阵放一个大招式（范围砸地 + 招式动画） */
+  /** 首领专属：用跑道里对玩家放的那几招（没有预警、出招更快，伤害系数不变），见 arenaBoss.js */
   bossThink(dt, foes) {
     if (this.kind !== 'boss' || this.dead) return;
-    this.bossAnim = this.bossAnim ?? -1;
-    if (this.bossAnim >= 0) {
-      this.bossAnim += dt / 1.0;
-      if (!this.bossHit && this.bossAnim >= 0.55) {
-        this.bossHit = true;
-        const r = this.info.def.radius * 2.6;
-        this.arena.fx.ring(this.pos, r, 0.7, 0xff6a30);
-        this.arena.fx.burst(this.pos, { n: 40, speed: 9, up: 5, color: 0xff9a50 });
-        this.arena.shake(0.5);
-        this.arena.aoe(this, this.pos, r, this.atk * 1.6, { stun: 0.9, knock: 9, big: true }, null);
-      }
-      if (this.bossAnim >= 1) { this.bossAnim = -1; this.bossPattern = null; }
-      return;
-    }
+    if (this.bm) { if (runMove(this, this.bm, dt)) this.endBossMove(); return; }
     this.bossCd -= dt;
-    if (this.bossCd <= 0 && this.stun <= 0 && foes.some((f) => !f.dead && f.pos.distanceTo(this.pos) < this.info.def.radius * 2.8 + f.radius)) {
-      const pats = this.info.def.patterns || [];
-      this.bossPattern = pats[this.bossK++ % Math.max(1, pats.length)] || null;
-      const animMap = this.info.def.anim || {};
-      this.bossPattern = animMap[this.bossPattern] || this.bossPattern;
-      this.bossAnim = 0; this.bossHit = false;
-      this.bossCd = 6 + Math.random() * 3;
-      this.arena.fx.ring(this.pos, this.info.def.radius * 2.6, 0.55, 0xff3030, 1, 0.42);
-    }
+    if (this.bossCd <= 0 && this.stun <= 0 && foes.some((f) => !f.dead && !f.hidden)) this.startBossMove();
+  }
+
+  startBossMove() {
+    const def = this.info.def;
+    const pats = def.patterns || ['slam'];
+    const name = pats[this.bossK++ % pats.length];
+    if (!this.target || this.target.dead) this.pickTarget(this.arena.teams[this.team === 'A' ? 'B' : 'A']);
+    this.bm = startMove(this, name);
+    this.atkT = -1;
+    this.castOnce = true;
+    const sk = def.skills && def.skills[name];
+    if (sk) this.arena.floatText(this, sk, 'info');
+    this.bossCd = BOSS_REST[0] + Math.random() * (BOSS_REST[1] - BOSS_REST[0]);
+  }
+
+  endBossMove() {
+    this.bm = null;
+    this.lift = 0; this.burrowK = 0; this.hidden = false; this.vanish = false;
   }
 
   dispose() {
@@ -649,7 +738,9 @@ export class Arena {
     // 弯道着色器的全局参数默认不是 0（Vector4 的 w 默认 1），竞技场很宽，必须显式关掉弯曲，否则整个场景会被扭歪
     updateBend(0, 0);
     this.world = createWorld('colosseum', this.scene, { quality: app.quality });
+    this.R = R;
     this.fx = new Fx(this.scene);
+    this.haz = new Hazards(this);
     this.floats = new FloatingText(app.fxLayer);
     this.fighters = [];
     this.teams = { A: [], B: [] };
@@ -666,6 +757,8 @@ export class Arena {
     this.time = 0;
     this.over = false; this.overT = 0;
     this.paused = false;
+    this.stopped = false;            // 「停止」：战斗冻结，所有生物停在原来的姿势
+    this.changing = false;           // 「更换」：点一张血条卡换掉那只
     this.shakeT = 0;
     this.camPos = new THREE.Vector3(0, 30, 44);
     this.camLook = new THREE.Vector3(0, 1.5, 0);
@@ -683,29 +776,138 @@ export class Arena {
   buildHud() {
     const hud = document.createElement('div');
     hud.id = 'arena-hud';
-    const card = (f) => `<div class="ar-card" data-f="${f.team}${this.fighters.indexOf(f)}">
-        <div class="nm">${f.controlled ? '🎮 ' : ''}${f.name}</div>
-        <div class="hp"><i></i></div>
-        ${f.canAwaken || f.canUlt ? '<div class="fv"><i></i></div>' : ''}
-      </div>`;
+    const card = (f) => `<div class="ar-card" data-f="${f.team}${this.fighters.indexOf(f)}">${this.cardInner(f)}</div>`;
     hud.innerHTML = `
       <div class="ar-top">
         <div class="ar-team a"><b>${t('arena.teamA')}</b><div class="ar-cards">${this.teams.A.map(card).join('')}</div></div>
-        <div class="ar-mid"><div class="ar-time">0:00</div><button class="btn ghost small ar-exit">${t('arena.exit')}</button></div>
+        <div class="ar-mid"><div class="ar-time">0:00</div>
+          <div class="ar-ctl">
+            <button class="btn small ar-stop">⏸ ${t('arena.stop')}</button>
+            <button class="btn small ghost ar-swap">🔄 ${t('arena.change')}</button>
+            <button class="btn small ghost ar-exit">☰ ${t('arena.menu')}</button>
+          </div>
+          <div class="ar-stopped hidden"></div>
+        </div>
         <div class="ar-team b"><b>${t('arena.teamB')}</b><div class="ar-cards">${this.teams.B.map(card).join('')}</div></div>
       </div>
       <div class="ar-msg"></div>
       ${input.isTouch ? '' : `<div class="ar-help">${this.cfg.mode === 'duel' && this.cfg.control ? t('arena.help') : t('arena.helpAi')}</div>`}
-      <div class="ar-overlay"></div>`;
+      <div class="ar-overlay"></div>
+      <div class="ar-pick hidden"></div>`;
     document.body.appendChild(hud);
     document.body.classList.add('arena-on');          // 触屏的暂停键会压住 B 组血条，斗兽场用自己的暂停按钮
     this.hud = hud;
     this.elCards = {};
-    hud.querySelectorAll('.ar-card').forEach((c) => { this.elCards[c.dataset.f] = { hp: c.querySelector('.hp i'), fv: c.querySelector('.fv i'), root: c }; });
+    hud.querySelectorAll('.ar-card').forEach((c) => {
+      this.bindCard(c);
+      c.addEventListener('click', () => this.onCardClick(c.dataset.f));
+    });
     this.elTime = hud.querySelector('.ar-time');
     this.elMsg = hud.querySelector('.ar-msg');
     this.elOver = hud.querySelector('.ar-overlay');
+    this.elPick = hud.querySelector('.ar-pick');
+    this.elStop = hud.querySelector('.ar-stop');
+    this.elSwap = hud.querySelector('.ar-swap');
+    this.elStopped = hud.querySelector('.ar-stopped');
     hud.querySelector('.ar-exit').addEventListener('click', () => this.togglePause(true));
+    this.elStop.addEventListener('click', () => this.setStopped(!this.stopped));
+    this.elSwap.addEventListener('click', () => this.setChanging(!this.changing));
+  }
+
+  cardInner(f) {
+    const rate = (1 / f.atkCd0).toFixed(2).replace(/\.?0+$/, '');
+    return `<div class="nm">${f.controlled ? '🎮 ' : ''}${f.name}<span class="rt">⚔️ ${t('stat.atkRate')} ${rate}${t('stat.perSec')}</span></div>
+        <div class="hp"><i></i></div>
+        ${f.canAwaken || f.canUlt ? '<div class="fv"><i></i></div>' : ''}`;
+  }
+
+  bindCard(c) { this.elCards[c.dataset.f] = { hp: c.querySelector('.hp i'), fv: c.querySelector('.fv i'), root: c }; }
+
+  // ------------------------------------------------------------------
+  //  停止 / 更换
+  // ------------------------------------------------------------------
+  setStopped(on) {
+    if (this.over && on) return;
+    this.stopped = on;
+    if (!on) this.setChanging(false, true);
+    this.elStop.innerHTML = on ? `▶ ${t('arena.resume')}` : `⏸ ${t('arena.stop')}`;
+    this.elStop.classList.toggle('on', on);
+    this.refreshStopped();
+  }
+
+  setChanging(on, quiet) {
+    if (on && this.over) return;
+    this.changing = on;
+    if (on && !this.stopped) this.setStopped(true);
+    this.elSwap.classList.toggle('on', on);
+    this.hud.classList.toggle('changing', on);
+    if (!on) { this.elPick.classList.add('hidden'); this.elPick.innerHTML = ''; }
+    if (!quiet) this.refreshStopped();
+  }
+
+  refreshStopped() {
+    this.elStopped.classList.toggle('hidden', !this.stopped);
+    this.elStopped.textContent = this.changing ? t('arena.changeHint') : t('arena.stopped');
+  }
+
+  onCardClick(key) {
+    if (!this.changing || this.over) return;
+    const idx = +key.slice(1), f = this.fighters[idx];
+    if (!f) return;
+    mountPicker(this.elPick, {
+      title: t('arena.changeTitle', { name: f.name }),
+      kind: f.kind,
+      thumbs: this.app.thumbs,
+      onClose: () => { this.elPick.classList.add('hidden'); this.elPick.innerHTML = ''; },
+      onPick: (id) => { this.swap(idx, id); this.setChanging(false); },
+    });
+  }
+
+  /** 战斗中把第 idx 只换成 id：站在原来的位置、朝原来的方向，满血上场 */
+  swap(idx, id) {
+    const old = this.fighters[idx];
+    if (!old || !creatureInfo(id)) return;
+    const team = old.team, ti = this.teams[team].indexOf(old);
+    const info = creatureInfo(id);
+    const b = old.slot.boost || emptyBoost();
+    const slot = { id, boost: { ...emptyBoost(), ...b, ult: info.canBoost && b.ult, awaken: info.canBoost && b.awaken } };
+    for (const s of this.fighters) if (s.owner === old && !s.dead) s.die();
+    const nf = new Fighter(this, slot, team, 0, 1);
+    nf.pos.copy(old.pos); nf.heading = old.heading;
+    nf.root.position.set(nf.pos.x, FLOOR, nf.pos.z); nf.root.rotation.y = nf.heading;
+    nf.controlled = old.controlled;
+    // 停止状态下也摆好姿势
+    nf.model.update(0, nf.anim);
+    old.dispose();
+    this.fighters[idx] = nf;
+    this.teams[team][ti] = nf;
+    for (const f of this.fighters) if (f.target === old) f.target = null;
+    // 选人配置也跟着换，「再来一局」用新阵容
+    if (this.cfg[team][ti]) this.cfg[team][ti] = slot;
+    const key = team + idx, e = this.elCards[key];
+    if (e) { e.root.innerHTML = this.cardInner(nf); this.bindCard(e.root); }
+    this.fx.pillar(nf.pos, nf.radius * 1.3, 12, 1, TEAM_COL[team]);
+    this.fx.ring(nf.pos, 8, 0.6, TEAM_COL[team]);
+    this.updateHud();
+  }
+
+  /** 首领召唤小兵：算在首领那一组，但不算胜负（首领死了它们一起倒下） */
+  summon(owner, id, x, z) {
+    if (!creatureInfo(id)) return null;
+    const mine = this.fighters.filter((f) => f.owner === owner && !f.dead).length;
+    if (mine >= 4) return null;
+    const f = new Fighter(this, { id }, owner.team, 0, 1);
+    f.summoned = true; f.owner = owner; f.castOnce = true;
+    const r = Math.hypot(x, z), lim = R - 4;
+    if (r > lim) { x *= lim / r; z *= lim / r; }
+    f.pos.set(x, 0, z); f.heading = owner.heading;
+    f.root.position.set(x, FLOOR, z); f.root.rotation.y = f.heading;
+    f.atkCd = 0.6;
+    this.fighters.push(f);
+    this.teams[owner.team].push(f);
+    this.fx.pillar(f.pos, 1.2, 8, 0.8, owner.info.def.projColor || 0xb04aff);
+    this.fx.burst(f.pos, { n: 16, speed: 5, up: 5, life: 0.6, color: owner.info.def.projColor || 0xb04aff });
+    return f;
   }
 
   touchLabels(on) {
@@ -718,6 +920,7 @@ export class Arena {
 
   togglePause(force) {
     if (this.over) return;
+    if (this.changing) this.setChanging(false);
     this.paused = force === undefined ? !this.paused : force;
     this.elOver.innerHTML = this.paused ? `<div class="ar-box"><h2>${t('arena.paused')}</h2>
       <button class="btn" data-a="resume">${t('arena.resume')}</button>
@@ -758,7 +961,7 @@ export class Arena {
     let n = 0;
     const foes = this.teams[from.team === 'A' ? 'B' : 'A'];
     for (const f of foes) {
-      if (f.dead) continue;
+      if (f.dead || f.hidden) continue;
       const d = Math.hypot(f.pos.x - center.x, f.pos.z - center.z) - f.radius * 0.6;
       if (d <= r) { f.takeHit(dmg, from, o); n++; }
     }
@@ -767,7 +970,8 @@ export class Arena {
   }
 
   onDeath(f) {
-    const alive = (team) => this.teams[team].some((x) => !x.dead);
+    if (!f.summoned) this.world.cheer(1);
+    const alive = (team) => this.teams[team].some((x) => !x.dead && !x.summoned);
     this.shake(0.4);
     if (!this.over && (!alive('A') || !alive('B'))) {
       this.over = true;
@@ -790,8 +994,9 @@ export class Arena {
   // ------------------------------------------------------------------
   update(dt) {
     if (input.pressed('pause') && !this.over) this.togglePause();
-    this.floats.update(this.paused ? 0 : dt, this.camera, window.innerWidth, window.innerHeight);
-    if (!this.paused) {
+    const frozen = this.paused || this.stopped;
+    this.floats.update(frozen ? 0 : dt, this.camera, window.innerWidth, window.innerHeight);
+    if (!frozen) {
       this.t += dt;
       if (!this.over) this.time += dt;
       for (const f of this.fighters) {
@@ -799,14 +1004,26 @@ export class Arena {
         f.bossThink(dt, foes);
         f.update(dt, foes, this.teams[f.team]);
       }
+      this.haz.update(dt);
       this.fx.update(dt);
+      // 倒下的召唤物过一会儿清掉
+      for (let i = this.fighters.length - 1; i >= 0; i--) {
+        const f = this.fighters[i];
+        if (f.summoned && f.dead && f.deadT >= 1 && (f.goneT = (f.goneT || 0) + dt) > 2) {
+          f.dispose();
+          this.fighters.splice(i, 1);
+          const tl = this.teams[f.team];
+          tl.splice(tl.indexOf(f), 1);
+        }
+      }
       // 时间到：按剩余血量比例判胜负
       if (!this.over && this.time > 240) {
-        const ratio = (team) => this.teams[team].reduce((s, x) => s + x.hp, 0) / this.teams[team].reduce((s, x) => s + x.maxHp, 0);
+        const main = (team) => this.teams[team].filter((x) => !x.summoned);
+        const ratio = (team) => main(team).reduce((s, x) => s + x.hp, 0) / main(team).reduce((s, x) => s + x.maxHp, 0);
         const a = ratio('A'), b = ratio('B');
         this.over = true; this.winner = Math.abs(a - b) < 0.01 ? null : a > b ? 'A' : 'B';
       }
-      if (this.over) { this.overT += dt; if (this.overT > 1.6 && !this.finished) { this.finished = true; this.finish(); } }
+      if (this.over) { this.overT += dt; if (this.overT > 1.6 && !this.finished) { this.finished = true; this.setChanging(false); this.finish(); } }
     }
     this.world.update(dt, this.t, this.camLook);
     this.updateCamera(dt);
@@ -818,7 +1035,7 @@ export class Arena {
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, n = 0;
     const ctl = this.fighters.find((f) => f.controlled && !f.dead);
     for (const f of this.fighters) {
-      if (f.dead) continue;
+      if (f.dead || f.summoned) continue;
       minX = Math.min(minX, f.pos.x - f.radius); maxX = Math.max(maxX, f.pos.x + f.radius);
       minZ = Math.min(minZ, f.pos.z - f.radius); maxZ = Math.max(maxZ, f.pos.z + f.radius); n++;
     }
@@ -847,6 +1064,7 @@ export class Arena {
   updateHud() {
     this.elTime.textContent = `${Math.floor(this.time / 60)}:${String(Math.floor(this.time % 60)).padStart(2, '0')}`;
     this.fighters.forEach((f, i) => {
+      if (f.summoned) return;
       const e = this.elCards[f.team + i];
       if (!e) return;
       const r = Math.max(0, f.hp / f.maxHp);
@@ -862,6 +1080,7 @@ export class Arena {
     for (const f of this.fighters) f.dispose();
     this.fighters.length = 0;
     this.floats.clear();
+    this.haz.dispose();
     this.fx.dispose();
     this.world.dispose();
     this.hud.remove();

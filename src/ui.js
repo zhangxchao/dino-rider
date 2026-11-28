@@ -6,10 +6,13 @@ import { SKILL_ICON, WEAPON_ICON } from './hud.js';
 import { formatTime } from './util.js';
 import { motion } from './motion.js';
 import { ART_STYLES } from './artstyle.js';
-import { KINDS, KIND_ICON, TEAM_MAX, BOOST, emptyBoost, creatureIds, creatureInfo } from './arena.js';
+import { KIND_ICON, TEAM_MAX, BOOST, emptyBoost, creatureInfo, mountPicker } from './arena.js';
 import { t, LANGS, getLang, setLang } from './i18n.js';
 import { meta, MISSIONS, ACHIEVEMENTS } from './meta.js';
 import { canFullscreen, isFullscreen, isStandalone, isIPhone, isInAppBrowser, toggleFullscreen } from './fullscreen.js';
+
+/** 攻速：最多两位小数，去掉多余的 0（0.85 → 0.85，1.0 → 1） */
+export const fmtRate = (r) => String(+(+r).toFixed(2));
 
 const BIOME_EMOJI = { jungle: '🌴', desert: '🏜️', frost: '❄️', swamp: '🍄', volcano: '🌋', shadow: '🏰', hive: '🦗' };
 const BIOME_BG = {
@@ -197,7 +200,7 @@ export class UI {
             ${bar(t('stat.atk'), s.atk + gemN * GEM.atk, 38, gemN ? `${s.atk}<em class="gem-plus">+${gemN * GEM.atk}</em>` : s.atk)}
             ${bar(t('stat.def'), s.def, 0.45, Math.round(s.def * 100) + '%')}
             ${bar(t('stat.speed'), s.speed, 17, s.speed)}
-            ${bar(t('stat.atkRate'), s.atkRate, 1.8, s.atkRate.toFixed(1))}
+            ${bar(t('stat.atkRate'), s.atkRate, 1.8, fmtRate(s.atkRate))}
             ${bar(t('stat.reach'), s.reach, 3.2, s.reach.toFixed(1))}
           </div>
           <div class="skill-box">
@@ -633,6 +636,7 @@ export class UI {
             ${bar(t('stat.atk'), s.atk + gemN * GEM.atk, 50, gemN ? `${s.atk}<em class="gem-plus">+${gemN * GEM.atk}</em>` : s.atk)}
             ${bar(t('stat.def'), s.def, 0.45, Math.round(s.def * 100) + '%')}
             ${bar(t('stat.speed'), s.speed, 17, s.speed)}
+            ${bar(t('stat.atkRate'), s.atkRate, 1.8, fmtRate(s.atkRate))}
           </div>
           <div class="skill-box">
             <div class="t">🍖 ${t('pet.growth', { n: Math.min(o.feeds, PET_RULES.feedsToAdult), max: PET_RULES.feedsToAdult })}
@@ -918,7 +922,7 @@ export class UI {
       const b = slot.boost;
       const hp = info.hp + b.gem * GEM.hp + (b.power ? BOOST.powerHp : 0) + (b.black ? BOOST.blackHp : 0);
       const atk = Math.round(info.atk + b.gem * GEM.atk);
-      return `${t('stat.hp')} ${hp} · ${t('stat.atk')} ${atk}${info.dfn ? ` · ${t('stat.def')} ${Math.round(info.dfn * 100)}%` : ''}`;
+      return `${t('stat.hp')} ${hp} · ${t('stat.atk')} ${atk}${info.dfn ? ` · ${t('stat.def')} ${Math.round(info.dfn * 100)}%` : ''} · ${t('stat.atkRate')} ${fmtRate(1 / info.atkCd)}${t('stat.perSec')}`;
     };
     const toggle = (key, on, dis) => `<div class="seg mini" data-b="${key}"><button data-v="1" class="${on ? 'on' : ''}" ${dis ? 'disabled' : ''}>${t('common.on')}</button><button data-v="0" class="${!on ? 'on' : ''}" ${dis ? 'disabled' : ''}>${t('common.off')}</button></div>`;
     const boostPanel = (slot, info) => {
@@ -967,24 +971,19 @@ export class UI {
     };
     const renderPicker = () => {
       if (!picker) { pickEl.classList.add('hidden'); pickEl.innerHTML = ''; return; }
-      pickEl.classList.remove('hidden');
-      pickEl.innerHTML = `<div class="ar-pick-box panel">
-        <div class="ph"><h3>${t('arena.choose', { team: t('arena.team' + picker.team) })}</h3><button class="btn ghost small" data-close>✕</button></div>
-        <div class="tabs">${KINDS.map((k) => `<div class="tab ${picker.kind === k ? 'active' : ''}" data-kind="${k}">${KIND_ICON[k]} ${t('arena.kind.' + k)}</div>`).join('')}</div>
-        <div class="card-grid">${creatureIds(picker.kind).map((id) => {
+      mountPicker(pickEl, {
+        title: t('arena.choose', { team: t('arena.team' + picker.team) }),
+        kind: picker.kind,
+        thumbs,
+        onClose: () => { picker = null; renderPicker(); },
+        onPick: (id) => {
           const info = creatureInfo(id);
-          return `<div class="card" data-id="${id}">${portrait(info)}<div class="nm">${info.name}</div></div>`;
-        }).join('')}</div>
-      </div>`;
-      pickEl.querySelector('[data-close]').addEventListener('click', () => { picker = null; renderPicker(); });
-      pickEl.querySelectorAll('[data-kind]').forEach((tb) => tb.addEventListener('click', () => { picker.kind = tb.dataset.kind; renderPicker(); }));
-      pickEl.querySelectorAll('[data-id]').forEach((c) => c.addEventListener('click', () => {
-        const info = creatureInfo(c.dataset.id);
-        const keep = (b) => ({ ...emptyBoost(), ...b, ult: info.canBoost && b.ult, awaken: info.canBoost && b.awaken });
-        if (picker.idx < 0) cfg[picker.team].push({ id: info.id, boost: emptyBoost() });
-        else { const slot = cfg[picker.team][picker.idx]; slot.id = info.id; slot.boost = keep(slot.boost); }
-        picker = null; renderPicker(); render();
-      }));
+          const keep = (b) => ({ ...emptyBoost(), ...b, ult: info.canBoost && b.ult, awaken: info.canBoost && b.awaken });
+          if (picker.idx < 0) cfg[picker.team].push({ id: info.id, boost: emptyBoost() });
+          else { const slot = cfg[picker.team][picker.idx]; slot.id = info.id; slot.boost = keep(slot.boost); }
+          picker = null; renderPicker(); render();
+        },
+      });
     };
     const bindCols = () => {
       cols.querySelectorAll('.ar-slot').forEach((row) => {

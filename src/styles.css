@@ -794,3 +794,13 @@ kbd { display: inline-block; min-width: 30px; padding: 4px 9px; border-radius: 7
 @media (max-height: 860px) { #s-title .menu { gap: 6px; } #s-title .menu .btn { padding-top: 8px; padding-bottom: 8px; } #s-title .title-wrap { top: 6vh; } }
 @media (max-height: 760px) { #s-title .tagline { display: none; } }
 body.arena-on #touch .tpause { display: none; }
+/* 斗兽场：停止 / 更换 */
+.ar-ctl { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+.ar-ctl .btn { margin-top: 0; }
+.ar-ctl .btn.on { box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(255,215,102,.8); }
+.ar-stopped { margin-top: 6px; padding: 4px 12px; border-radius: 99px; background: rgba(0,0,0,.6); font-weight: 800; font-size: 13px; text-shadow: 0 1px 2px #000; }
+.ar-stopped.hidden { display: none; }
+.ar-card .rt { float: right; margin-left: 8px; font-size: 11px; font-weight: 700; opacity: .8; }
+#arena-hud.changing .ar-card { pointer-events: auto; cursor: pointer; box-shadow: 0 0 0 2px rgba(255,215,102,.9), 0 0 12px rgba(255,215,102,.6); animation: pulse .7s infinite alternate; }
+#arena-hud .ar-pick { pointer-events: auto; z-index: 6; }
+.ar-ctl .btn.ghost { background: rgba(10,12,20,.72); }

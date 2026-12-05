@@ -112,6 +112,27 @@ const gateBarGeo = new THREE.BoxGeometry(1, 0.35, 0.35);
 // 文字贴图与平面几何体按种类缓存复用（开局预生成，跑到强化门时不再临时绘制）
 const gateLabelCache = new Map();
 const gateGeoCache = new Map();
+/** 泰坦之王守着的宝箱：木箱 + 金边 + 一圈金光；打败泰坦之王后箱盖打开 */
+function makeTreasure() {
+  const root = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.8, flatShading: true });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc840, metalness: 0.7, roughness: 0.3, emissive: 0xffa020, emissiveIntensity: 0.5, flatShading: true });
+  const glow = new THREE.MeshBasicMaterial({ color: 0xffd860, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 1.7), wood); body.position.y = 0.75; root.add(body);
+  for (const x of [-1.1, 1.1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.56, 1.76), gold); b.position.set(x, 0.75, 0); root.add(b); }
+  const lid = new THREE.Group(); lid.position.set(0, 1.5, -0.85); root.add(lid);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.6, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), wood);
+  top.position.z = 0.85; lid.add(top);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 0.24, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), gold);
+  band.position.z = 0.85; lid.add(band);
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.15), gold); lock.position.set(0, 1.25, 0.9); root.add(lock);
+  const coins = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), gold);
+  coins.scale.set(1.15, 0.35, 0.75); coins.position.y = 1.45; root.add(coins);
+  const halo = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.1, 24), glow); halo.position.y = 0.06; root.add(halo);
+  root.traverse((o) => { if (o.isMesh && o !== halo) o.castShadow = true; });
+  return { root, lid, halo, open: false, x: 0, z: 0, openK: 0, t: 0 };
+}
+
 function gateGeo(w, h) {
   const k = w.toFixed(2) + 'x' + h.toFixed(2);
   if (!gateGeoCache.has(k)) gateGeoCache.set(k, new THREE.PlaneGeometry(w, h));
@@ -602,6 +623,14 @@ export class Game {
       if (gt.removed) { gt.dispose(); this.gates.splice(i, 1); }
     }
     this.projectiles.update(dt);
+    if (this.treasure) {
+      const tr = this.treasure;
+      tr.t += dt;
+      this.placeTreasure();
+      if (tr.open) tr.openK = Math.min(1, tr.openK + dt * 2.5);
+      tr.lid.rotation.x = -1.9 * tr.openK;
+      tr.halo.material.opacity = 0.25 + 0.12 * Math.sin(tr.t * 3) + 0.3 * tr.openK;
+    }
     this.updatePickups(dt);
     this.updateFlow(dt);
 
@@ -661,6 +690,10 @@ export class Game {
       case 'bossDown':
         if (this.stateT > 2.4 && !this.finished) this.victory();
         break;
+      case 'kingWait':
+        // 宠物模式：黑心博士倒下后，泰坦之王守着宝藏出场
+        if (this.stateT > 2.4 && !this.finished) this.startKing();
+        break;
     }
   }
 
@@ -685,6 +718,41 @@ export class Game {
     this.after(0.3, () => this.showBanner(this.boss.def.name, t('banner.bossSub', { title: this.boss.def.title }), true));
   }
 
+  /** 宠物模式：打败黑心博士和他的恐龙后，泰坦之王出现守住宝藏；打败它才能拿到宝藏（关卡奖励） */
+  startKing() {
+    // 首领战时玩家停在原地（不往前跑），还在黑心博士那片压平的场地上
+    this.startBoss('titanKing', { hp: 1, dmg: 1 });
+    this.treasure = makeTreasure();
+    this.scene.add(this.treasure.root);
+    this.placeTreasure();
+    this.after(0.3, () => this.showBanner(t('banner.king'), t('banner.kingSub'), true, 2200));
+  }
+
+  /** 宝箱跟在泰坦之王身后（首领一直停在玩家前方，宝箱也跟着走） */
+  placeTreasure() {
+    const tr = this.treasure;
+    if (!tr) return;
+    const b = this.boss && this.boss.def.king ? this.boss : null;
+    if (b && !tr.open) {
+      // 放在泰坦之王身侧靠后一点，玩家看得见它守着的宝箱
+      const rh = this.track.roadHalf, side = b.pos.x > 0 ? -1 : 1;
+      tr.x = clamp(b.pos.x + side * (b.radius + 3.2), -rh + 2, rh - 2); tr.z = b.pos.z + 2.5;
+    }
+    tr.root.position.set(tr.x, this.heightAt(tr.x, tr.z), tr.z);
+  }
+
+  openTreasure() {
+    const tr = this.treasure;
+    if (!tr || tr.open) return;
+    tr.open = true;
+    const pos = tr.root.position;
+    this.audio.play('coin', { volume: 0.9, pitch: 0.8 });
+    this.audio.play('victory', { volume: 0.5 });
+    this.fx.rings.pillar(pos, { r: 2, h: 18, life: 1.4, color: 0xffd040, opacity: 0.7 });
+    this.fx.sparks.burst(_v.set(pos.x, pos.y + 1.2, pos.z), { count: 60, speed: 10, life: 1, size: 1, color: 0xffe070, color2: 0xffffff, up: 8 });
+    for (let i = 0; i < 16; i++) this.spawnPickup('coin', pos, 3);
+  }
+
   onBossDeath(boss) {
     this.slowmoT = 2;
     this.shake.add(0.5);
@@ -697,12 +765,15 @@ export class Game {
     this.fx.rings.pillar(boss.pos, { r: boss.radius * 1.5, h: 40, life: 1.6, color: boss.def.projColor, opacity: 0.8 });
     this.fx.lights?.flash(boss.pos, boss.def.projColor, 120, 40, 1.2);
     this.audio.play('bossDie');
-    this.stats.bosses++;
-    this.bossCount++;
-    meta.track('boss');
+    const king = !!boss.def.king;
+    // 泰坦之王是守宝藏的，不另算一次首领击杀
+    if (!king) { this.stats.bosses++; this.bossCount++; meta.track('boss'); }
     input.buzz([80, 60, 120], 0);
     this.hitstopT = 0;
-    for (let i = 0; i < 16; i++) this.spawnPickup('coin', boss.pos, Math.round(boss.maxHp / 600) + 1);
+    // 宠物模式：打败黑心博士不掉金币，要打败泰坦之王、打开宝箱才有
+    const guarded = this.petMode && !this.endless && !king;
+    if (king) this.openTreasure();
+    else if (!guarded) for (let i = 0; i < 16; i++) this.spawnPickup('coin', boss.pos, Math.round(boss.maxHp / 600) + 1);
     for (const e of this.enemies) if (e !== boss && e.alive) this.killEnemy(e, true);
     this.projectiles.list.filter((pr) => pr.owner === 'enemy').forEach((pr) => { pr.life = 0; });
     this.tele.clear();
@@ -719,6 +790,13 @@ export class Game {
         this.extendRoute(this.player.pos.z + 700);
         this.state = 'run'; this.stateT = 0;
       });
+      return;
+    }
+    if (guarded) {
+      this.showBanner(t('banner.bossDown'), t('banner.kingComing'), true, 2000);
+      this.after(2.3, () => this.hud.hideBoss());
+      this.state = 'kingWait';
+      this.stateT = 0;
       return;
     }
     this.state = 'bossDown';
@@ -1414,7 +1492,7 @@ export class Game {
     const p = this.player;
     const cam = this.cam;
     const top = p.top;
-    const bossPhase = this.state === 'bossIntro' || this.state === 'boss' || this.state === 'bossDown';
+    const bossPhase = this.state === 'bossIntro' || this.state === 'boss' || this.state === 'bossDown' || this.state === 'kingWait';
     cam.boss = damp(cam.boss, bossPhase ? 1 : 0, 1.5, dt);
     const camH = top * 0.75 + 4.4 + cam.boss * 2.5;
     const camD = 9.5 + top * 1.05 + cam.boss * 3;
@@ -1456,7 +1534,7 @@ export class Game {
   updateJuice() {
     const pl = this.player, sk = pl.skill, J = this.juice.hold;
     let spd = clamp((pl.fwd - RUN_SPEED * 1.2) / (RUN_SPEED * 0.7), 0, 1); // 下坡的小幅加速不算，冲刺 / 冲锋才出速度线
-    if (sk && (sk.type === 'pounce' || sk.type === 'dive') && !pl.onGround) spd = Math.max(spd, 0.75);
+    if (sk && (sk.type === 'pounce' || sk.type === 'dive' || sk.type === 'hateStomp') && !pl.onGround) spd = Math.max(spd, 0.75);
     if (pl.rampAir) spd = Math.max(spd, 0.8);
     if (this.state === 'win' || this.state === 'intro') spd = 0;
     const rage = pl.buffs.rage > 0;
@@ -1524,7 +1602,7 @@ export class Game {
       const n = main.has(t) ? (this.endless ? 6 : 10) : 3;
       for (let k = 0; k < n; k++) { try { warmEnemies.push(new Enemy(this, t, 0, 25 + k * 0.01)); } catch { /* ignore */ } }
     }
-    const bossTypes = this.endless ? Object.keys(BOSSES).filter((k) => !BOSSES[k].dinoId) : [this.level.boss];
+    const bossTypes = this.endless ? Object.keys(BOSSES).filter((k) => !BOSSES[k].dinoId && !BOSSES[k].king) : this.petMode ? [this.level.boss, 'titanKing'] : [this.level.boss];
     for (const b of bossTypes) { try { tmp.add(buildBossModel(b).root); } catch { /* ignore */ } }
     for (const side of [THREE.FrontSide, THREE.DoubleSide]) tmp.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side })));
     // 强化门文字（贴图 + 双面透明）
@@ -1645,6 +1723,11 @@ export class Game {
     this.poolBones = 0;
     this.spawnQueue.length = 0;
     for (const gt of this.gates) gt.dispose();
+    if (this.treasure) {
+      this.scene.remove(this.treasure.root);
+      this.treasure.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+      this.treasure = null;
+    }
     this.gates.length = 0;
     for (const pk of this.pickups) if (pk.mesh) this.scene.remove(pk.mesh);
     this.pickups.length = 0;

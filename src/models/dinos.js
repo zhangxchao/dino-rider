@@ -1133,6 +1133,12 @@ function makeUpdater(ctx) {
           neckX += 0.25 * str; pitch += 0.15 * str - 0.1 * c; tailX += -0.15 * str; tailSway *= 1 - 0.6 * str;
           break;
         }
+        case 'hateStomp': {
+          // 仇恨重踏：腾空时缩腿张嘴怒吼，落地那一下身体下压
+          crouch += 0.35 * env; legStretch = Math.max(legStretch, 0.6 * env); jaw = Math.max(jaw, 0.85 * env);
+          neckX += -0.3 * env; headX += -0.2 * env; armX += -0.9 * env; tailX += 0.15 * env;
+          break;
+        }
         case 'spin':
           tailSway *= 1 - 0.8 * env; tailX += -0.1 * env; neckX += 0.25 * env; crouch += 0.12 * env; armX += 0.4 * env;
           break;

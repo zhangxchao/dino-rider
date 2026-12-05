@@ -277,6 +277,7 @@ class Fighter {
     if (this.dead || raw <= 0 || this.hidden) return 0;
     const A = this.arena;
     if (this.guard) { if (!o.quiet) A.floatText(this, t('arena.guard'), 'heal'); return 0; }
+    if (this.sk && this.sk.type === 'hateStomp') return 0;   // 仇恨重踏：起跳到落地后半秒打不到
     let red = clamp(this.dfn + (this.awakeT > 0 ? 0.3 : 0) + (this.buffs.fortress ? this.buffs.fortress.v : 0), 0, 0.92);
     if (this.awakeT > 0 && this.awakeInvuln > 0) red = 1;
     const dmg = Math.max(1, Math.round(raw * (1 - red)));
@@ -329,7 +330,7 @@ class Fighter {
 
   die() {
     if (this.bm) this.endBossMove();
-    this.hp = 0; this.dead = true; this.deadT = 0; this.sk = null; this.atkT = -1; this.guard = false;
+    this.hp = 0; this.dead = true; this.deadT = 0; this.sk = null; this.atkT = -1; this.guard = false; this.lift = 0;
     for (const s of this.arena.fighters) if (s.owner === this && !s.dead) s.die();
     this.root.scale.setScalar(this.baseScale);
     this.arena.fx.burst(this.pos, { n: 26, speed: 7, up: 6, color: 0xffe0a0, life: 0.9 });
@@ -380,7 +381,7 @@ class Fighter {
       if (this.dotTick <= 0) {
         this.dotTick = 0.5;
         const d = this.dot;
-        if (!this.guard) {
+        if (!this.guard && !(this.sk && this.sk.type === 'hateStomp')) {
           this.hp -= d.dps * 0.5;
           A.floatDmg(this, Math.round(d.dps * 0.5), d.from ? d.from.team : 'A', false, d.kind);
           if (this.hp <= 0 && !this.lastStand(false)) { this.die(d.from); return; }
@@ -516,6 +517,7 @@ class Fighter {
       if (['roar', 'stomp', 'spin', 'spikes'].includes(ty)) ok = d < (sk.radius || 9) * S * 0.9;
       else if (['pounce', 'dive', 'charge'].includes(ty)) ok = d > 5 && d < (sk.dist || 20) * S;
       else if (['venom', 'sonic', 'wave'].includes(ty)) ok = d > 3 && d < (sk.range || 22) * S;
+      else if (ty === 'hateStomp') ok = d < (sk.radius || 7) * S + 1;
       else ok = d < 10;
       if (ok) this.tryCastSkill(foes, false);
     }
@@ -560,6 +562,7 @@ class Fighter {
       this.heading = Math.atan2(dir.x, dir.z);
     }
     if (['frenzy', 'sprint', 'fortress'].includes(sk.type)) o.dur = 0.6;
+    if (sk.type === 'hateStomp') { o.land = 0.8; o.dur = o.land + (sk.safe ?? 0.5); o.air = true; }
     this.sk = o;
     this.castOnce = true;
     void foes; void manual;
@@ -584,6 +587,23 @@ class Fighter {
         }
       }
       if (k.t >= k.dur) this.sk = null;
+      return;
+    }
+    if (k.type === 'hateStomp') {
+      // 仇恨重踏：原地高高跳起，落地踩出固定 35 伤害；整个技能期间（落地后再半秒）不吃伤害
+      if (k.t < k.land) this.lift = Math.sin(Math.PI * k.t / k.land) * 5;
+      else {
+        this.lift = 0;
+        if (!k.hit) {
+          k.hit = true;
+          const r = (sk.radius || 7) * S + 1.5;
+          A.fx.ring(this.pos, r, 0.5, 0xff5a3a);
+          A.fx.burst(this.pos, { n: 26, speed: 8, up: 5, color: 0xd8c090 });
+          A.shake(0.4);
+          A.aoe(this, this.pos, r, sk.dmg || 35, { stun: 0.5, knock: 8, big: true }, null);
+        }
+      }
+      if (k.t >= k.dur) { this.sk = null; this.lift = 0; }
       return;
     }
     if (k.dash) {

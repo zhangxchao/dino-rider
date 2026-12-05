@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { clamp } from './util.js';
 
 const FAST = 0.5;                          // 前摇倍率（跑道里是 1）
+const POUNCE_BITE = 45, POUNCE_ORB = 15;   // 剧毒蛛后「毒牙扑杀」：三口 45 + 一颗毒球 15 = 150
 export const BOSS_REST = [2.0, 3.2];       // 两招之间的间隔（秒）
 const _v = new THREE.Vector3();
 const orbGeo = new THREE.SphereGeometry(1, 10, 8);
@@ -29,14 +30,17 @@ export class Hazards {
 
   foesOf(owner) { return this.A.teams[owner.team === 'A' ? 'B' : 'A']; }
 
-  /** 直线飞行的弹丸；wall > 0 时是一整排横推的墙（半宽 = wall），穿透、每个目标只打一次 */
-  shot(owner, { x, z, y = 1.4, angle, speed = 16, dmg, r = 0.7, life = 3, color = 0xffffff, o = {}, wall = 0 }) {
+  /**
+   * 直线飞行的弹丸；wall > 0 时是一整排横推的墙（半宽 = wall），穿透、每个目标只打一次。
+   * group：同一波弹丸共用的命中表，同一个目标这一波最多只吃一颗（扎堆生成的环形弹幕不会全打在同一个人身上）
+   */
+  shot(owner, { x, z, y = 1.4, angle, speed = 16, dmg, r = 0.7, life = 3, color = 0xffffff, o = {}, wall = 0, group = null }) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: wall ? 0.7 : 0.95 });
     const m = new THREE.Mesh(wall ? wallGeo : orbGeo, mat);
     if (wall) { m.scale.set(wall * 2, 1.8, 0.9); m.rotation.y = angle; } else m.scale.setScalar(r);
     m.position.set(x, y, z);
     this.scene.add(m);
-    this.shots.push({ owner, m, dx: Math.sin(angle), dz: Math.cos(angle), speed, dmg, r, life, o, wall, hit: new Set() });
+    this.shots.push({ owner, m, dx: Math.sin(angle), dz: Math.cos(angle), speed, dmg, r, life, o, wall, hit: group || new Set() });
   }
 
   /** 从天上砸下来的东西（陨石 / 冰锥 / 蛛网团），落地时调用 fn */
@@ -179,7 +183,7 @@ export function startMove(f, name) {
     case 'blink': M.vanish = 0.3; M.windup = M.vanish + 0.75 * FAST; M.dur = M.windup + 0.6; break;
     case 'web':
     case 'bog': M.dur = 1.3; break;
-    case 'pounce': M.windup = 0.75 * FAST; M.dur = M.windup + 0.7; M.sx = f.pos.x; M.sz = f.pos.z; break;
+    case 'pounce': M.windup = 0.75 * FAST; M.dur = M.windup + 0.7; M.sx = f.pos.x; M.sz = f.pos.z; M.group = new Set(); break;
     case 'quicksand': M.dur = 1.0; break;
     case 'chargeBite': M.windup = 1.3 * FAST; M.lunge = 0.25; M.dur = M.windup + M.lunge + 0.5; M.sx = f.pos.x; M.sz = f.pos.z; break;
     case 'icicles': M.dur = 1.15 * FAST + 0.6; break;
@@ -218,7 +222,8 @@ export function runMove(f, M, dt) {
         const frost = M.name === 'frostSlam';
         for (const s of M.spots) {
           hitRing(s, 4.3, B * (frost ? 1.25 : 1.2), { knock: 10, slow: frost ? 2.5 : 0 }, frost ? 0x9ae0ff : 0xffd0a0);
-          if (frost) for (let i = 0; i < 8; i++) H.shot(f, { x: s.x, z: s.z, y: 1.3, angle: (i / 8) * Math.PI * 2, speed: 12, dmg: B * 0.4, life: 1.6, color: 0xbfeaff, o: { slow: 1.5 } });
+          const grp = new Set();
+          if (frost) for (let i = 0; i < 8; i++) H.shot(f, { x: s.x, z: s.z, y: 1.3, angle: (i / 8) * Math.PI * 2, speed: 12, dmg: B * 0.4, life: 1.6, color: 0xbfeaff, o: { slow: 1.5 }, group: grp });
         }
         A.shake(0.5);
       }
@@ -409,14 +414,22 @@ export function runMove(f, M, dt) {
         f.pos.x = M.sx + (M.p.x - M.sx) * e; f.pos.z = M.sz + (M.p.z - M.sz) * e;
         f.lift = Math.sin(Math.PI * k) * 7;
         faceTg();
+        // 扑在半空时朝目标吐毒球（这一招里同一个目标最多吃一颗）
+        while (M.n < 5 && k >= 0.15 + M.n * 0.15) {
+          const tp = live ? live.pos : M.p;
+          const a = Math.atan2(tp.x - f.pos.x, tp.z - f.pos.z) + (M.n - 2) * 0.12;
+          H.shot(f, { x: f.pos.x, z: f.pos.z, y: 1.5 + f.lift, angle: a, speed: 34, dmg: POUNCE_ORB, r: 0.75, life: 1.6, color: 0x9cff3a, group: M.group });
+          M.n++;
+        }
         break;
       }
       f.lift = 0;
-      if (once('land')) {
-        hitRing(M.p, 6.8, B * 1.35, { knock: 12, poison: 3, dps: B * 0.15 }, 0x9cff3a);
-        H.zone(f, { x: M.p.x, z: M.p.z, r: 5, life: 3.5, dps: B * 0.14, poison: 2, color: 0x5a8a2a });
-        for (let i = 0; i < 14; i++) H.shot(f, { x: M.p.x, z: M.p.z, y: 1.3, angle: (i / 14) * Math.PI * 2, speed: 11, dmg: B * 0.45, life: 1.8, color: 0x9cff3a, o: { poison: 2, dps: B * 0.1 } });
-        A.shake(0.45);
+      // 落地连咬三口，每口 45（斗兽场专属数值）；加上扑的时候吐的毒球（一个目标最多吃一颗 15），总共 150
+      for (let i = 0; i < 3; i++) {
+        if (t >= M.windup + i * 0.2 && once('bite' + i)) {
+          hitRing(M.p, 6.8, POUNCE_BITE, { knock: i === 2 ? 12 : 2 }, 0x9cff3a);
+          if (i === 0) A.shake(0.45);
+        }
       }
       break;
     }

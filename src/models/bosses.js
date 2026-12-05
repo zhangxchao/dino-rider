@@ -1475,6 +1475,207 @@ function buildMantis(def) {
 }
 
 // ---------------------------------------------------------------------
+//  8. 泰坦之王（宠物模式里守宝藏的巨兽，普通泰坦的两倍大）
+//  直立的岩石巨兽：炭黑色多面岩甲、肩背长满发光紫晶簇、红色独眼、银色利爪、
+//  一条长长的尖刺尾巴（尾巴下侧透出紫光）
+//  招式：claw 巨爪横扫 / tailSwipe 甩尾重击（整个身子转一圈，尾巴横扫一周）
+// ---------------------------------------------------------------------
+function buildTitanKing(def) {
+  const mRock = mat(0x2c2c33, { rough: 0.62, metal: 0.3 });
+  const mRockD = mat(0x18181d, { rough: 0.78, metal: 0.2 });
+  const mRockL = mat(0x4a4a55, { rough: 0.5, metal: 0.4 });
+  const mCrys = mat(0x9a4aff, { emissive: 0x7a2aff, ei: 0.9, rough: 0.12, metal: 0.1, opacity: 0.92 });
+  const mCrysL = mat(0xd8b0ff, { emissive: 0xa060ff, ei: 1.3, rough: 0.1 });
+  const mClaw = mat(0xdcdce6, { rough: 0.2, metal: 0.9 });
+  const mEye = mat(0xff2020, { emissive: 0xff1010, ei: 4 });
+  const mMouth = mat(0x3a0a18, { emissive: 0x7a1040, ei: 0.7 });
+  const mTooth = mat(0xf2eee2, { rough: 0.35 });
+  const mGlow = mat(0x6a2aff, { emissive: 0x8a3aff, ei: 1.6 });
+  const crysMats = [mCrys, mCrysL, mGlow];
+
+  const root = new THREE.Group();
+  const rig = grp(root);
+  rig.scale.setScalar(0.86);           // 整体高约 7.8，是普通泰坦（约 3.9）的两倍
+  const HIP = 3.0;
+  const hips = grp(rig, 0, HIP, 0);
+  add(hips, G.dode(), mRock, 0, 0, -0.25, 1.55, 1.15, 1.45);
+  add(hips, G.dode(), mRockD, 0, -0.35, 0.55, 1.0, 0.7, 0.6);
+
+  // —— 腿：粗壮的大腿 + 小腿 + 带三根银爪的大脚 ——
+  const legs = [];
+  for (const sd of [1, -1]) {
+    const hip = grp(hips, sd * 1.1, -0.1, 0.05);
+    add(hip, G.dode(), mRock, sd * 0.15, -0.75, 0.15, 0.95, 1.25, 1.05);
+    add(hip, G.dode(), mRockL, sd * 0.55, -0.55, 0.3, 0.45, 0.55, 0.5);
+    const knee = grp(hip, sd * 0.1, -1.65, 0.35);
+    add(knee, G.limb(0.8, 7), mRockD, 0, 0, 0, 0.62, 1.15, 0.62, PI, 0, 0);
+    add(knee, G.dode(), mRock, 0, -0.35, 0.15, 0.6, 0.7, 0.55);
+    const foot = grp(knee, 0, -1.2, 0.05);
+    add(foot, G.dode(), mRock, 0, 0.12, 0.25, 0.85, 0.42, 1.15);
+    for (const x of [-0.45, 0, 0.45]) add(foot, G.cone(5), mClaw, x, 0.05, 1.15, 0.16, 0.75, 0.16, PI / 2 + 0.25, 0, 0);
+    add(foot, G.cone(5), mClaw, sd * 0.65, 0.05, -0.2, 0.12, 0.5, 0.12, -PI / 2 - 0.3, 0, 0);
+    legs.push({ hip, knee, foot, sd });
+  }
+
+  // —— 躯干：大肚子 + 宽胸，前倾 ——
+  const torso = grp(hips, 0, 0.55, 0.05);
+  torso.rotation.x = 0.16;
+  add(torso, G.dode(), mRock, 0, 0.85, 0.1, 1.55, 1.45, 1.35);
+  add(torso, G.dode(), mRock, 0, 2.35, 0.15, 2.0, 1.55, 1.5);
+  // 胸腹的浅色甲片（一层层像岩石鳞甲）
+  for (let i = 0; i < 6; i++) {
+    const y = 0.3 + i * 0.5, w = 0.9 + Math.sin((i / 5) * PI) * 0.45;
+    add(torso, G.dode(), mRockL, 0, y, 1.2 + Math.sin((i / 5) * PI) * 0.25, w, 0.28, 0.32, -0.25, 0, 0);
+  }
+  // 肩膀
+  for (const sd of [1, -1]) add(torso, G.dode(), mRock, sd * 1.75, 2.85, 0.1, 0.85, 0.75, 0.85);
+  // 紫晶簇：两肩各一大簇，背上一路长到尾根
+  const crystals = [];
+  const cluster = (parent, x, y, z, n, size, tiltX, tiltZ, seed) => {
+    const r = rng(seed);
+    for (let i = 0; i < n; i++) {
+      const h = size * (0.55 + r() * 0.75), w = size * (0.13 + r() * 0.08);
+      const m = add(parent, G.cone(5), crysMats[i % 3 === 2 ? 1 : 0], x + (r() - 0.5) * size * 0.6, y + (r() - 0.5) * size * 0.25, z + (r() - 0.5) * size * 0.6,
+        w, h, w, tiltX + (r() - 0.5) * 0.9, r() * PI, tiltZ + (r() - 0.5) * 0.9);
+      crystals.push(m);
+    }
+  };
+  cluster(torso, 1.95, 3.2, 0.0, 9, 1.7, -0.1, -0.55, 11);
+  cluster(torso, -1.95, 3.2, 0.0, 9, 1.7, -0.1, 0.55, 23);
+  for (let i = 0; i < 6; i++) {
+    const y = 0.6 + i * 0.6, s = 0.8 + Math.sin((i / 5) * PI) * 0.9;
+    cluster(torso, 0, y, -1.15 - Math.sin((i / 5) * PI) * 0.2, 3, s, -0.7, 0, 40 + i);
+  }
+
+  // —— 胳膊：肌肉粗壮，手上三根银色弯爪 ——
+  const arms = [];
+  for (const sd of [1, -1]) {
+    const sh = grp(torso, sd * 1.9, 2.75, 0.35);
+    add(sh, G.dode(), mRock, 0, -0.75, 0.1, 0.62, 0.95, 0.62);
+    const el = grp(sh, 0, -1.5, 0.15);
+    add(el, G.dode(), mRockD, 0, 0, 0, 0.45);
+    add(el, G.dode(), mRock, 0, -0.1, 0.55, 0.5, 0.48, 0.85);
+    const hand = grp(el, 0, -0.1, 1.2);
+    add(hand, G.dode(), mRock, 0, 0, 0, 0.45, 0.42, 0.5);
+    for (const x of [-0.25, 0, 0.25]) add(hand, G.cone(5), mClaw, x, -0.15, 0.3, 0.1, 0.75, 0.1, PI / 2 + 0.7, 0, 0);
+    // 前臂外侧的骨刺
+    for (let i = 0; i < 2; i++) add(el, G.cone(5), mClaw, sd * 0.4, 0.15, 0.2 + i * 0.45, 0.08, 0.45, 0.08, 0, 0, -sd * 1.2);
+    el.rotation.x = -0.9;
+    sh.rotation.x = 0.35;
+    arms.push({ sh, el, hand, sd });
+  }
+
+  // —— 脖子和头：方下巴、尖牙、红色发光的眼睛、头顶一排尖刺 ——
+  const neck = grp(torso, 0, 3.45, 0.55);
+  add(neck, G.dode(), mRock, 0, 0.2, 0.1, 0.95, 0.85, 0.95);
+  const head = grp(neck, 0, 0.75, 0.55);
+  add(head, G.dode(), mRock, 0, 0.1, 0, 0.85, 0.65, 0.95);
+  add(head, G.box(), mRock, 0, -0.02, 0.85, 0.95, 0.5, 0.95);        // 吻部
+  add(head, G.box(), mRockL, 0, 0.32, 0.55, 1.15, 0.18, 0.45, 0.15, 0, 0);  // 眉骨
+  for (const sd of [1, -1]) add(head, G.sphere(8, 6), mEye, sd * 0.42, 0.22, 0.72, 0.11, 0.08, 0.12);
+  for (let i = 0; i < 5; i++) add(head, G.cone(5), mRockL, 0, 0.55 - i * 0.04, 0.2 - i * 0.28, 0.12, 0.45 - i * 0.04, 0.12, -0.5, 0, 0);
+  for (const sd of [1, -1]) add(head, G.cone(5), mRockL, sd * 0.55, 0.1, -0.15, 0.1, 0.45, 0.1, -0.6, 0, -sd * 0.9);
+  // 上排牙 + 嘴里
+  add(head, G.box(), mMouth, 0, -0.3, 0.75, 0.75, 0.12, 0.85);
+  for (let i = 0; i < 4; i++) for (const sd of [1, -1]) add(head, G.cone(4), mTooth, sd * (0.12 + i * 0.09), -0.27, 1.25 - i * 0.18, 0.05, 0.2, 0.05, PI, 0, 0);
+  const jaw = grp(head, 0, -0.3, 0.1);
+  add(jaw, G.box(), mRock, 0, -0.12, 0.7, 0.85, 0.26, 1.15);
+  for (let i = 0; i < 4; i++) for (const sd of [1, -1]) add(jaw, G.cone(4), mTooth, sd * (0.12 + i * 0.09), 0.02, 1.18 - i * 0.18, 0.05, 0.18, 0.05);
+  const muzzle = grp(head, 0, -0.2, 1.4);
+
+  // —— 尾巴：从尾根往后一节节变细，顶上一排银刺，下侧发紫光 ——
+  const tailRoot = grp(hips, 0, -0.1, -1.3);
+  const tail = [];
+  let parent = tailRoot;
+  const N = 9;
+  for (let i = 0; i < N; i++) {
+    const k = 1 - i / N;
+    const seg = grp(parent, 0, 0, i === 0 ? 0 : -0.95 * (0.6 + 0.4 * k));
+    const r = 0.25 + 0.75 * k;
+    add(seg, G.dode(), mRock, 0, 0, -0.45, r, r * 0.85, 0.75 * (0.65 + 0.35 * k));
+    add(seg, G.sphere(8, 6), mGlow, 0, -r * 0.45, -0.45, r * 0.6, r * 0.3, 0.6 * (0.65 + 0.35 * k));
+    add(seg, G.cone(5), mClaw, 0, r * 0.75, -0.4, 0.12 * (0.5 + k), 0.55 + 0.35 * k, 0.12 * (0.5 + k), -0.55, 0, 0);
+    if (i % 2 === 0) for (const sd of [1, -1]) add(seg, G.cone(5), mClaw, sd * r * 0.75, r * 0.3, -0.45, 0.07, 0.35 * (0.5 + k), 0.07, -0.3, 0, -sd * 1.0);
+    tail.push(seg);
+    parent = seg;
+  }
+  add(parent, G.cone(5), mClaw, 0, 0, -0.9, 0.16, 0.9, 0.16, -PI / 2, 0, 0);
+
+  const P = { mouth: 0.1, swing: 0, twist: 0 };
+  function update(dt, s) {
+    dt = fin(dt, 0);
+    const t = fin(s.t, 0), mv = clamp(fin(s.move, 0), 0, 2);
+    const a = fin(s.attack, -1), hurt = clamp(fin(s.hurt, 0), 0, 1), dead = clamp(fin(s.dead, 0), 0, 1);
+    const w = windup(a), k = strike(a);
+    const pat = a >= 0 ? s.pattern : null;
+    // 走路
+    const ph = t * (2.2 + mv * 1.6);
+    const step = Math.sin(ph) * 0.38 * Math.min(1, mv);
+    let bob = Math.abs(Math.cos(ph)) * 0.12 * Math.min(1, mv);
+    for (const L of legs) {
+      const q = L.sd > 0 ? step : -step;
+      L.hip.rotation.x = q;
+      L.knee.rotation.x = Math.max(0, -q) * 0.6;
+      L.foot.rotation.x = -q * 0.4;
+    }
+    let mouth = 0.1 + 0.05 * Math.sin(t * 1.7), twist = 0, swing = 0, headX = 0, torsoX = 0.16;
+    let armR = 0.35, armL = 0.35, elR = -0.9, elL = -0.9;
+    const breathe = 1 + 0.025 * Math.sin(t * 1.4);
+    switch (pat) {
+      case 'claw': {
+        // 右爪高举 → 斜劈下来，身子跟着拧
+        armR = 0.35 - 2.6 * w + 2.4 * k; elR = -0.9 - 0.5 * w + 0.6 * k;
+        twist = 0.35 * w - 0.55 * k; mouth = 0.3 + 0.5 * w; torsoX = 0.16 - 0.1 * w + 0.25 * k;
+        break;
+      }
+      case 'tailSwipe': {
+        // 先往反方向拧身蓄力，再整个身子转一圈，尾巴横扫一周
+        const spin = a < 0.6 ? 0 : a < 0.9 ? smooth((a - 0.6) / 0.3) : 1;
+        twist = -0.7 * w + spin * TAU;
+        swing = 0.6 * w - 0.9 * k;
+        torsoX = 0.16 + 0.2 * w; mouth = 0.6 * w + 0.3 * k;
+        bob += 0.25 * k;
+        break;
+      }
+      case null: case undefined:
+        break;
+      default:
+        // 咆哮（出场 / 其他）：仰头张大嘴，双臂张开
+        headX = -0.6 * (w + k); mouth = 0.9 * (w + k) + 0.1; armR = armL = 0.35 - 0.9 * (w + k); torsoX = 0.16 - 0.15 * (w + k);
+    }
+    P.mouth = damp(P.mouth, mouth, 12, dt);
+    P.twist = pat === 'tailSwipe' ? twist : damp(P.twist, twist, 10, dt);
+    P.swing = damp(P.swing, swing, 10, dt);
+    rig.rotation.y = P.twist;
+    hips.position.y = HIP + bob - dead * 1.2;
+    torso.rotation.x = torsoX - hurt * 0.25;
+    torso.scale.set(breathe, 1, breathe);
+    arms[0].sh.rotation.x = armR + Math.sin(ph) * 0.15 * Math.min(1, mv);
+    arms[1].sh.rotation.x = armL - Math.sin(ph) * 0.15 * Math.min(1, mv);
+    arms[0].el.rotation.x = elR; arms[1].el.rotation.x = elL;
+    neck.rotation.x = -0.15 + headX * 0.4 + hurt * 0.2;
+    head.rotation.x = headX * 0.6 - 0.05 * Math.sin(t * 1.1);
+    jaw.rotation.x = P.mouth * 0.75;
+    // 尾巴：平时慢慢甩，横扫时一节节甩开
+    for (let i = 0; i < tail.length; i++) {
+      const f = i / tail.length;
+      tail[i].rotation.y = Math.sin(t * 1.3 - i * 0.5) * 0.08 * (0.4 + f) + P.swing * (0.25 + f * 0.5);
+      tail[i].rotation.x = (i === 0 ? 0.25 : -0.06) + Math.sin(t * 0.9 - i * 0.4) * 0.03;
+    }
+    // 紫晶一明一暗
+    const glow = (1 - dead * 0.85);
+    mCrys.emissiveIntensity = (0.8 + 0.35 * Math.sin(t * 2.4) + 0.8 * (w + k)) * glow;
+    mGlow.emissiveIntensity = (1.4 + 0.5 * Math.sin(t * 3.1)) * glow;
+    mEye.emissiveIntensity = 4 * (1 - dead);
+    // 倒下：往侧面栽倒
+    rig.rotation.z = dead * 1.3;
+    rig.position.y = -dead * 0.6;
+  }
+
+  return { root, rig, muzzle, update };
+}
+
+// ---------------------------------------------------------------------
 //  导出
 // ---------------------------------------------------------------------
 const BUILDERS = {
@@ -1485,6 +1686,7 @@ const BUILDERS = {
   magmaGolem: buildMagmaGolem,
   overlord: buildOverlord,
   mantis: buildMantis,
+  titanKing: buildTitanKing,
 };
 
 export const BOSS_MODEL_TYPES = Object.keys(BUILDERS);

@@ -31,7 +31,7 @@ const ENEMY_STATES = [
 const BOSS_STATES = (() => {
   const out = [];
   let t = 0;
-  for (const p of ['slam', 'volley', 'barrage', 'summon', 'charge', 'burrow', 'breath', 'meteor', 'scythe', 'sweep', 'blink', null]) {
+  for (const p of ['slam', 'volley', 'barrage', 'summon', 'charge', 'burrow', 'breath', 'meteor', 'scythe', 'sweep', 'blink', 'claw', 'tailSwipe', null]) {
     for (const ph of [1, 2, 3]) for (const a of [0.2, 0.7]) out.push({ t: (t += 0.37), move: a, attack: a, pattern: p, hurt: a > 0.5 ? 1 : 0, dead: 0, phase: ph, burrow: p === 'burrow' ? a : 0 });
   }
   out.push({ t: t + 1, move: 0, attack: -1, pattern: null, hurt: 0, dead: 0.7, phase: 1, burrow: 0 });
@@ -567,7 +567,9 @@ export class Boss {
     this.xp = 0;
     this.mass = 40;
     // 宠物模式的恐龙首领要近身肉搏：停在宠物嘴边，不像别的首领那样远远站着
-    this.anchorD = this.def.dinoId ? 3.2 + this.radius * 0.9 : 22 + this.radius * 1.3;
+    this.king = !!this.def.king;      // 泰坦之王：贴身肉搏，固定节奏出招（普通爪击 + 每 5 秒甩尾）
+    this.anchorD = this.def.dinoId || this.king ? 3.2 + this.radius * 0.9 : 22 + this.radius * 1.3;
+    this.tailT = this.def.tailEvery || 5;
     this.pos = new THREE.Vector3(x, game.heightAt(x, z), z);
     this.vel = new THREE.Vector3();
     this.heading = Math.PI;
@@ -630,6 +632,7 @@ export class Boss {
   kill() { this.alive = false; this.state = 'dead'; this.deadT = 0; this.endPattern(); this.clearZones(); this.ray = null; if (this.beam) this.beam.visible = false; this.root.scale.setScalar(1); }
 
   checkPhase() {
+    if (this.king) return;           // 泰坦之王只有一个阶段
     const th = this.phases === 3 ? [0.66, 0.33] : [0.5];
     if (this.phase - 1 < th.length && this.hp / this.maxHp < th[this.phase - 1]) {
       this.phase++;
@@ -746,8 +749,13 @@ export class Boss {
       if (r) { drive = !!r.drive; if (r.tx !== undefined) tx = r.tx; if (r.tz !== undefined) tz = r.tz; }
     } else if (pl.alive && g.state !== 'win') {
       this.patternCd -= dt;
-      if (this.patternCd <= 0) this.choosePattern();
+      if (this.king) {
+        // 甩尾按固定 5 秒一次（正在爪击就等爪击收招），其余时间普通爪击
+        if (this.tailT <= 0) { this.tailT = this.def.tailEvery; this.startPattern('tailSwipe'); }
+        else if (this.patternCd <= 0) this.startPattern('claw');
+      } else if (this.patternCd <= 0) this.choosePattern();
     }
+    if (this.king && pl.alive) this.tailT -= dt;
     if (!drive) {
       const sp = this.def.speed * this.slowMul * (1 + 0.15 * (this.phase - 1));
       const nx = damp(this.pos.x, tx, 1.6, dt), nz = damp(this.pos.z, tz, 2, dt);
@@ -874,8 +882,24 @@ export class Boss {
     const rh = g.track.roadHalf;
     const P = { name, t: 0, dur: 1.5, fired: false, teles: [], count: 0 };
     const skill = this.def.skills && this.def.skills[name];
-    if (skill && g.hud && !this.pet) g.hud.notice(`${this.def.name} · ${skill}`, 'boss');
+    if (skill && g.hud && !this.pet && name !== 'claw') g.hud.notice(`${this.def.name} · ${skill}`, 'boss');
     switch (name) {
+      // —— 泰坦之王 ——
+      case 'claw':
+        // 普通攻击：抬起巨爪往前一劈（只在身前一小片扇形里）
+        P.windup = 0.55; P.dur = 1.05;
+        P.angle = Math.atan2(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
+        P.r = this.radius + 4.2;
+        P.teles.push(g.tele.add({ shape: 'sector', x: this.pos.x, z: this.pos.z, angle: P.angle, radius: P.r, half: 0.75, duration: P.windup, color: 0xff3030 }));
+        break;
+      case 'tailSwipe':
+        // 甩尾：拧身蓄力，然后整个身子转一圈，尾巴扫过周围一大圈（可以跳过去）
+        P.windup = 0.95; P.dur = 1.9;
+        P.r = this.radius + 6.5;
+        P.teles.push(g.tele.add({ shape: 'circle', x: this.pos.x, z: this.pos.z, radius: P.r, duration: P.windup + 0.2, color: 0xb04aff }));
+        g.audio.play('bossRoar', { volume: 0.5, pitch: 0.8 });
+        this.warn(0.55);
+        break;
       case 'frostSlam':
       case 'slam': {
         P.windup = 1.15 * fast;
@@ -982,7 +1006,44 @@ export class Boss {
     const color = this.def.projColor;
     let out = null;
 
+    const grounded = () => pl.alwaysHittable || pl.pos.y - g.heightAt(pl.pos.x, pl.pos.z) < 2.5;
+    const kingMul = this.dmg / this.def.dmg;
     switch (P.name) {
+      case 'claw':
+        out = { tx: this.pos.x };
+        if (!P.fired && P.t >= P.windup) {
+          P.fired = true;
+          const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz);
+          let da = Math.abs(Math.atan2(dx, dz) - P.angle); if (da > Math.PI) da = Math.PI * 2 - da;
+          if (d < P.r + pl.radius * 0.4 && da < 0.9 && grounded()) {
+            _dir.set(dx, 0, dz).normalize();
+            pl.takeDamage(this.def.dmg * kingMul, { dir: _dir, knock: 10, attacker: this, kind: 'melee' });
+          }
+          _v.set(this.pos.x + Math.sin(P.angle) * (this.radius + 2), 0, this.pos.z + Math.cos(P.angle) * (this.radius + 2));
+          _v.y = g.heightAt(_v.x, _v.z) + 1;
+          g.fx.sparks.burst(_v, { count: 18, speed: 9, life: 0.35, size: 0.8, color: 0xe8e8f0, color2: 0x9a4aff, up: 3 });
+          g.audio.play('hitHeavy', { volume: 0.8, pitch: 0.7 });
+          g.shake.add(0.2);
+        }
+        break;
+      case 'tailSwipe':
+        out = { tx: this.pos.x };
+        if (!P.fired && P.t >= P.windup + 0.2) {
+          P.fired = true;
+          const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z;
+          if (Math.hypot(dx, dz) < P.r + pl.radius * 0.4 && grounded()) {
+            _dir.set(dx, 0, dz).normalize();
+            const landed = !(pl.invuln > 0 || pl.invulnerable);
+            pl.takeDamage(this.def.tailDmg * kingMul, { dir: _dir, knock: 14, attacker: this, kind: 'melee' });
+            if (landed && pl.loseSpeed) pl.loseSpeed(this.def.tailSlow);
+          } else if (Math.hypot(dx, dz) < P.r + 3) g.onPerfect(pl.pos);
+          g.fx.rings.ring(this.pos, { r0: this.radius, r1: P.r, life: 0.45, color: 0xb04aff });
+          g.fx.dust.burst(this.pos, { count: 40, speed: 12, life: 1, size: 1.6, sizeEnd: 3.5, color: g.dustColor, alpha: 0.6, flat: true, drag: 2, up: 2, radius: this.radius });
+          g.audio.play('tail', { volume: 1, pitch: 0.6 });
+          g.audio.play('quake', { volume: 0.6 });
+          g.shake.add(0.4);
+        }
+        break;
       case 'frostSlam':
       case 'slam':
         out = { tx: this.pos.x };
@@ -1297,7 +1358,7 @@ export class Boss {
     if (P.t >= P.dur) {
       this.endPattern();
       this.anim.burrow = 0;
-      this.patternCd = rand(1.2, 2.2) * (1 - 0.18 * (ph - 1)) * this.game.diff.rest * BALANCE.bossRest * (this.pet ? (this.awakeT > 0 ? 0.2 : 0.28) : 1);
+      this.patternCd = this.king ? Math.max(0.3, this.def.clawCd - P.dur) : rand(1.2, 2.2) * (1 - 0.18 * (ph - 1)) * this.game.diff.rest * BALANCE.bossRest * (this.pet ? (this.awakeT > 0 ? 0.2 : 0.28) : 1);
     }
     return out;
   }

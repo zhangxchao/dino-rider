@@ -524,7 +524,7 @@ export class Player {
   // ------------------------------------------------------------------
   skillColor(type) {
     return ({
-      roar: 0xffc14a, charge: 0xffe14a, pounce: 0xffd36a, dive: 0xff8a3a,
+      roar: 0xffc14a, charge: 0xffe14a, pounce: 0xffd36a, dive: 0xff8a3a, hateStomp: 0xff5a3a,
       spin: 0xe8f4ff, stomp: 0xffc56a, sonic: 0x7ad4ff, venom: 0xb6ff4a,
       wave: 0x9ad7ff, spikes: 0xf4ecd2, frenzy: 0xff4a3a, fortress: 0xffd15a, sprint: 0x5ec8ff,
     })[type] || 0xffe08a;
@@ -569,6 +569,9 @@ export class Player {
       case 'dive':
         g.tele.add({ shape: 'circle', x, z: z + Math.max(8, this.fwd * 0.9), radius: (d.radius || 6) + 2, duration: 0.7, color });
         break;
+      case 'hateStomp':
+        g.tele.add({ shape: 'circle', x, z: z + this.fwd * 1.1, radius: d.radius || 7, duration: 1.0, color });
+        break;
       default:
         g.tele.add({ shape: 'circle', x, z, radius: this.radius + 1.3, duration: 0.32, color });
     }
@@ -605,6 +608,13 @@ export class Player {
         this.vy = d.type === 'dive' ? 21 : 14; this.onGround = false;
         g.audio.play(d.type === 'dive' ? 'dive' : 'pounce');
         g.fx.sparks.burst(this.pos, { count: 8, speed: 4, life: 0.35, size: 0.45, color: this.skillColor(d.type), color2: 0xffffff, up: 3 });
+        break;
+      case 'hateStomp':
+        // 仇恨重踏：原地高高跳起，重重踩下；起跳到落地后半秒都打不到
+        s.dur = 3; s.air = true; s.invuln = true; s.noBite = true;
+        this.vy = 17; this.onGround = false;
+        g.audio.play('pounce', { pitch: 0.8 });
+        g.fx.dust.burst(this.pos, { count: 14, speed: 4, life: 0.6, size: 1, sizeEnd: 2.2, color: g.dustColor, alpha: 0.5, flat: true, up: 1 });
         break;
       case 'spin': s.dur = 0.3 * (d.hits || 3) + 0.15; g.audio.play('spin'); break;
       case 'stomp': s.dur = 0.5 + 0.2 * 6; s.noBite = true; break;
@@ -775,7 +785,7 @@ export class Player {
     switch (type) {
       case 'roar': case 'sonic': J.radial(1.6); J.aberr(1); J.fovKick(-4); break;
       case 'charge': case 'sprint': J.fovKick(7); J.radial(0.8); break;
-      case 'pounce': case 'dive': J.fovKick(5); break;
+      case 'pounce': case 'dive': case 'hateStomp': J.fovKick(5); break;
       case 'stomp': case 'wave': J.aberr(0.8); J.fovKick(-3); break;
       case 'frenzy': J.flash(0xff3020, 0.25); J.aberr(0.8); break;
       case 'fortress': J.flash(0xffd060, 0.25); break;
@@ -789,6 +799,7 @@ export class Player {
     const d = this.def.skill;
     if (!s || s.fired) return;
     s.fired = true;
+    if (s.type === 'hateStomp') { this.landHateStomp(s, d); return; }
     s.t = s.dur; // 结束
     const atk = this.stats.atk * (this.buffs.power > 0 ? 1.5 : 1);
     const R = d.radius + 2;
@@ -804,6 +815,25 @@ export class Player {
     g.juice.flash(0xfff0c0, 0.14);
     g.juice.aberr(1);
     this.launchWave(atk * d.power, 7);
+  }
+
+  /** 仇恨重踏落地：周围固定 35 点伤害，之后还有半秒打不到（技能对象留着，invuln 一直生效） */
+  landHateStomp(s, d) {
+    const g = this.game;
+    const R = d.radius || 7;
+    s.air = false;
+    s.t = 0; s.dur = d.safe ?? 0.5;
+    g.aoe(this.pos, R, d.dmg || 35, { knock: 12, up: 8, stun: 0.6, source: 'skill' });
+    this.skillHitFx(this.pos, R * 1.15, this.skillColor(s.type), 10);
+    g.fx.rings.ring(this.pos, { r0: 1, r1: R + 3, life: 0.5, color: 0xff3a2a, opacity: 0.8 });
+    g.audio.play('quake', { volume: 1 });
+    g.audio.play('stomp', { volume: 1, pitch: 0.7 });
+    g.shake.add(0.5);
+    g.hitstop(0.08);
+    g.fx.debris.burst(this.pos, { count: 22, speed: 10, up: 10, size: 0.4, color: g.rockColor ?? 0x7a6a5a });
+    g.fx.scorch.add(this.pos, R * 0.7, 5);
+    g.juice.fovKick(-6);
+    g.juice.flash(0xff6040, 0.16);
   }
 
   updateSkill(dt) {
@@ -861,6 +891,10 @@ export class Player {
           }
           g.audio.play('missile');
         }
+        if (s.air && s.t > 0.2 && this.onGround) this.landSkill();
+        break;
+
+      case 'hateStomp':
         if (s.air && s.t > 0.2 && this.onGround) this.landSkill();
         break;
 
@@ -998,6 +1032,14 @@ export class Player {
   }
 
   // ------------------------------------------------------------------
+  /** 泰坦之王甩尾：恐龙的速度属性 −v（这一局一直有效，可叠加）；速度影响左右移动快慢 */
+  loseSpeed(v) {
+    if (!this.alive || v <= 0) return;
+    this.speedLoss = (this.speedLoss || 0) + v;
+    this.stats.lateral = Math.max(4, this.stats.lateral - v * 0.6);
+    this.game.floatText(this.pos, t('float.speedDown', { n: v }), 'info', this.top + 2.2);
+  }
+
   heal(n) {
     if (!this.alive || n <= 0) return;
     const before = this.hp;

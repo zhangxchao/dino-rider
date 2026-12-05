@@ -197,6 +197,9 @@ export default {
     'banner.bossSub': '{title} · 左右走位，躲开红色预警！',
     'banner.bossDown': '首领击破！',
     'banner.bossDownSub': '继续前进，更强的敌人正在逼近…',
+    'banner.kingComing': '没有金币……宝藏被泰坦之王守着！',
+    'banner.king': '泰坦之王',
+    'banner.kingSub': '它守着宝藏——打败它才能拿到宝藏！',
     'banner.win': '胜利！',
     'banner.winSub': '{name} 已征服',
     'banner.endlessOver': '冒险结束',
@@ -221,6 +224,7 @@ export default {
     'float.frenzy': '狂暴！射速翻倍',
     'float.fortress': '铁甲堡垒！',
     'float.sprint': '疾风！无敌冲刺',
+    'float.speedDown': '速度 −{n}',
 
     'float.stomp': '震地踩踏 ×{n}！',
 

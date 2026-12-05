@@ -1131,33 +1131,82 @@ function walkLegs(legs, t, m, speed = 10) {
 
 // ---------------- 黑化巨蚁 ----------------
 function buildDarkAnt(c) {
-  const shell = mat(c.color, { roughness: 0.4 }), dark = mat(shade(c.color, 0.55)), eyeM = redEye();
-  const body = grp(c.base, 0, 0.5, 0);
-  const abd = add(body, G.sph(0.42, 10, 8), shell, 0, 0.06, -0.62);
-  abd.scale.set(1, 0.9, 1.35);
-  darkShard(body, 0, 0.5, -0.62);
-  add(body, G.sph(0.25, 8, 6), shell, 0, 0.04, -0.08);
-  const head = grp(body, 0, 0.1, 0.34);
-  add(head, G.sph(0.27, 8, 6), shell).scale.set(1, 0.9, 1.05);
-  add(head, G.sph(0.06, 5, 4), eyeM, -0.13, 0.08, 0.2);
-  add(head, G.sph(0.06, 5, 4), eyeM, 0.13, 0.08, 0.2);
+  // 真实的蚂蚁结构：头（复眼 + 一对曲折触角 + 一对带齿巨颚）· 胸（六条腿都长在这里）· 细腰两节 · 大腹部（分节）
+  const shell = mat(c.color, { roughness: 0.32, metalness: 0.15 }), dark = mat(shade(c.color, 0.55), { roughness: 0.5 });
+  const band = mat(shade(c.color, 0.4), { roughness: 0.45 }), eyeM = redEye(), jawM = mat(0x5a1a1a, { roughness: 0.35, metalness: 0.2 });
+  const body = grp(c.base, 0, 0.52, 0);
+  // —— 胸部（中躯）：前高后低的一长条，背上一个前胸隆起 ——
+  const thorax = grp(body, 0, 0, 0.06);
+  add(thorax, G.sph(0.19, 10, 8), shell, 0, 0.02, 0).scale.set(0.85, 0.78, 1.55);
+  add(thorax, G.sph(0.15, 9, 7), shell, 0, 0.09, 0.16).scale.set(1, 0.85, 0.9);
+  add(thorax, G.sph(0.1, 8, 6), dark, 0, 0.06, -0.2).scale.set(1, 0.8, 1.1);
+  // —— 细腰：两个小结节 ——
+  add(body, G.sph(0.075, 8, 6), shell, 0, 0.02, -0.29).scale.set(1, 1.25, 0.9);
+  add(body, G.sph(0.085, 8, 6), shell, 0, 0.0, -0.4).scale.set(1.1, 1.1, 1);
+  // —— 腹部：大大的分节腹部 + 尾刺 ——
+  const gaster = grp(body, 0, 0.04, -0.48);
+  add(gaster, G.sph(0.4, 12, 10), shell, 0, 0.02, -0.38).scale.set(0.95, 0.85, 1.25);
+  for (const [z, r] of [[-0.14, 0.3], [-0.32, 0.37], [-0.52, 0.35], [-0.7, 0.24]]) {
+    const rg = add(gaster, G.torus(r, 0.03, 4, 18), band, 0, 0.02, z);
+    rg.scale.set(0.95, 0.85, 1);
+  }
+  add(gaster, G.cone(0.05, 0.16, 5), dark, 0, -0.02, -0.88).rotation.x = -PI / 2;
+  darkShard(gaster, 0, 0.36, -0.36);
+  // —— 头：比胸宽，后缘两个圆鼓包，两侧一对复眼 ——
+  const head = grp(body, 0, 0.1, 0.38);
+  add(head, G.sph(0.22, 10, 8), shell, 0, 0, 0.06).scale.set(1.2, 0.88, 1.0);
+  for (const sd of [-1, 1]) add(head, G.sph(0.13, 8, 6), shell, sd * 0.12, 0.04, -0.06);
+  for (const sd of [-1, 1]) add(head, G.sph(0.075, 7, 5), eyeM, sd * 0.22, 0.06, 0.08).scale.set(0.6, 1, 1.2);
+  add(head, G.box(0.18, 0.04, 0.08), dark, 0, -0.06, 0.26);         // 上唇
+  // —— 巨颚：从嘴两侧向前弯进去，内侧一排齿 ——
   const mand = [-1, 1].map((sd) => {
-    const g = grp(head, sd * 0.1, -0.1, 0.24);
-    add(g, G.cone(0.05, 0.3, 4), dark, sd * 0.05, 0, 0.1).rotation.set(PI / 2, 0, -sd * 0.4);
+    const g = grp(head, sd * 0.11, -0.07, 0.24);
+    const base = grp(g, 0, 0, 0);
+    const segs = [[0.0, 0.0, 0.18, 0.06], [sd * -0.02, 0.15, 0.16, 0.05], [sd * -0.09, 0.28, 0.13, 0.04]];
+    for (const [x, z, len, th] of segs) {
+      const m = add(base, G.box(th, th * 0.8, len), jawM, x, 0, z + len * 0.4);
+      m.rotation.y = -sd * (0.15 + z * 1.6);
+    }
+    add(base, G.cone(0.035, 0.12, 4), jawM, sd * -0.16, 0, 0.41).rotation.set(PI / 2, 0, 0);
+    for (let i = 0; i < 4; i++) {                                     // 内侧锯齿
+      const tooth = add(base, G.cone(0.02, 0.07, 3), dark, sd * (-0.03 - i * 0.025), 0, 0.08 + i * 0.08);
+      tooth.rotation.set(0, 0, sd * PI / 2);
+    }
     return { g, sd };
   });
-  for (const sd of [-1, 1]) add(head, G.box(0.03, 0.03, 0.34), dark, sd * 0.1, 0.24, 0.15).rotation.set(-0.5, sd * 0.2, 0);
-  const legs = insectLegs(body, dark, 3, 0.14, 0.12, 0.2, 0.5);
-  const muzzle = grp(head, 0, 0, 0.32);
+  // —— 触角：长长的柄节往上外翻，在「肘」处折向前方，末端一节棒状 ——
+  const ant = [-1, 1].map((sd) => {
+    const root = grp(head, sd * 0.08, 0.1, 0.2);
+    const scape = add(root, G.cyl(0.016, 0.02, 0.36, 5), dark, 0, 0.18, 0);
+    scape.position.set(0, 0.18, 0);
+    root.rotation.set(-0.35, 0, -sd * 0.55);
+    const elbow = grp(root, 0, 0.36, 0);
+    add(elbow, G.sph(0.025, 5, 4), dark);
+    const fun = grp(elbow, 0, 0, 0);
+    for (let i = 0; i < 5; i++) add(fun, G.sph(0.022, 5, 4), dark, 0, 0.05 + i * 0.06, 0).scale.set(1, 1.4, 1);
+    add(fun, G.sph(0.034, 6, 4), dark, 0, 0.36, 0).scale.set(1, 1.6, 1);
+    fun.rotation.set(1.55, 0, sd * 0.35);
+    return { root, fun, sd };
+  });
+  // —— 六条腿全部长在胸部，长而细 ——
+  const legs = insectLegs(thorax, dark, 3, 0.11, 0.15, 0.15, 0.58, 0.04);
+  const muzzle = grp(head, 0, -0.05, 0.42);
   return {
     designR: 0.8, muzzle,
     anim(t, mv, a) {
-      walkLegs(legs, t, Math.min(mv, 1.6), 12);
+      const m = Math.min(mv, 1.6);
+      walkLegs(legs, t, m, 12);
       const w = windup(a), s = strike(a);
-      for (const M of mand) M.g.rotation.y = M.sd * (0.15 + 0.5 * w - 0.4 * s);
-      head.rotation.x = -0.3 * w + 0.4 * s;
-      body.position.set(0, 0.5 + 0.03 * Math.sin(t * 9), 0.3 * s - 0.12 * w);
-      abd.rotation.x = 0.2 * w;
+      // 巨颚：平时轻轻开合，蓄力张大，出手猛地咬合
+      const idle = 0.08 * Math.sin(t * 5);
+      for (const M of mand) M.g.rotation.y = M.sd * (0.12 + idle + 0.75 * w - 0.55 * s);
+      for (const A of ant) {
+        A.root.rotation.y = A.sd * 0.15 * Math.sin(t * 3.1 + A.sd);
+        A.fun.rotation.x = 1.55 + 0.25 * Math.sin(t * 4.3 + A.sd * 2) - 0.4 * w;
+      }
+      head.rotation.x = -0.25 * w + 0.35 * s + 0.04 * Math.sin(t * 6);
+      body.position.set(0, 0.52 + 0.025 * Math.sin(t * 10 * (0.5 + m)), 0.3 * s - 0.12 * w);
+      gaster.rotation.x = 0.12 * Math.sin(t * 2.2) + 0.25 * w;
     },
   };
 }

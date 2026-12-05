@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { bendVec } from './bend.js';
 
 export const SKILL_ICON = {
-  roar: '🗯️', charge: '🐂', pounce: '🐾', spin: '🌀', stomp: '💥', frenzy: '🔥', fortress: '🛡️',
+  roar: '🗯️', charge: '🐂', pounce: '🐾', hateStomp: '🦶', spin: '🌀', stomp: '💥', frenzy: '🔥', fortress: '🛡️',
   dive: '☄️', sonic: '🎺', venom: '🧪', wave: '🌊', spikes: '🦔', sprint: '⚡',
 };
 export const WEAPON_ICON = {

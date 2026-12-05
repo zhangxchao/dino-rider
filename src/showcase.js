@@ -129,9 +129,9 @@ export class Showcase {
       a.init = true; a.yaw = root.rotation.y;
       if (type === 'roar') this.app.audio.roar(this.def.scale);
     }
-    if (type === 'pounce') {
+    if (type === 'pounce' || type === 'hateStomp') {
       const j = Math.min(1, Math.max(0, (k - 0.15) / 0.55));
-      p.y = gy + Math.sin(j * Math.PI) * 3.4;
+      p.y = gy + Math.sin(j * Math.PI) * (type === 'hateStomp' ? 5.5 : 3.4);
       this.anim.air = j > 0 && j < 1;
       if (j >= 1 && !a.landed) { a.landed = true; this.ring(p.x, 0, p.z, col, 9, 0.7); this.app.audio.play('stomp', { volume: 0.5 }); }
     } else if (type === 'spin') {

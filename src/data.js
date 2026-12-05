@@ -7,7 +7,7 @@
 //   bite 撕咬 | horn 角顶 | claw 爪击 | tail 尾击 | stomp 踩踏 | peck 啄击 | headbutt 头槌 | kick 踢击
 // 技能类型（玩法逻辑实现 / 模型可按类型做专属动画）
 //   roar 咆哮 | charge 冲锋 | pounce 飞扑 | spin 旋风 | stomp 震地 | frenzy 狂暴
-//   fortress 堡垒 | dive 俯冲 | sonic 音波 | venom 毒液 | wave 音爆 | spikes 尖刺 | sprint 疾跑
+//   fortress 堡垒 | dive 俯冲 | sonic 音波 | venom 毒液 | wave 音爆 | spikes 尖刺 | sprint 疾跑 | hateStomp 仇恨重踏
 
 export const DINOS = [
   {
@@ -109,7 +109,7 @@ export const DINOS = [
     colors: { main: 0xa0663a, belly: 0xe6c9a0, accent: 0x5a2e1a, extra: 0xd24a2a, eye: 0xffc400 },
     stats: { hp: 300, atk: 29, def: 0.16, speed: 14, reach: 2.3, atkRate: 1.1 },
     attack: 'bite',
-    skill: { type: 'pounce', name: '猎杀突袭', desc: '猛然跃起扑杀，落地撕裂一片区域并释放冲击波。', cd: 7, power: 1.25, radius: 7, dist: 22 },
+    skill: { type: 'hateStomp', name: '仇恨重踏', desc: '原地高高跳起，重重踩向地面，周围敌人受到 35 点伤害；起跳到落地后半秒内敌人打不到它。', cd: 7, dmg: 35, radius: 7, safe: 0.5 },
   },
   {
     id: 'carnotaurus', name: '食肉牛龙', en: 'Carnotaurus', era: '白垩纪晚期',
@@ -209,7 +209,7 @@ export const DINOS = [
     colors: { main: 0xc9a05a, belly: 0xf2e6c8, accent: 0x7a5a2a, extra: 0x3a8ab0, eye: 0x222222 },
     stats: { hp: 180, atk: 15, def: 0.05, speed: 16.8, reach: 1.8, atkRate: 1.6 },
     attack: 'kick',
-    skill: { type: 'sprint', name: '疾风冲刺', desc: '4 秒内速度激增且无敌，残影灼伤触碰的敌人。', cd: 10, duration: 4, speedMul: 1.8, power: 0.6 },
+    skill: { type: 'sprint', name: '疾风冲刺', desc: '3 秒内速度激增且无敌，残影灼伤触碰的敌人。', cd: 10, duration: 3, speedMul: 1.8, power: 0.6 },
   },
   {
     id: 'carcharodontosaurus', name: '鲨齿龙', en: 'Carcharodontosaurus', era: '白垩纪中期',
@@ -239,7 +239,7 @@ export const DINOS = [
     colors: { main: 0x4a6a8a, belly: 0xe6dcc8, accent: 0x2a3a4a, extra: 0xe0603a, eye: 0xffd24a },
     stats: { hp: 270, atk: 20, def: 0.1, speed: 16.5, reach: 2.2, atkRate: 1.1 },
     attack: 'peck',
-    skill: { type: 'sprint', name: '巨盗疾奔', desc: '4 秒内速度激增且无敌，残影灼伤触碰的敌人。', cd: 10, duration: 4, speedMul: 1.7, power: 0.7 },
+    skill: { type: 'sprint', name: '巨盗疾奔', desc: '3 秒内速度激增且无敌，残影灼伤触碰的敌人。', cd: 10, duration: 3, speedMul: 1.7, power: 0.7 },
   },
   {
     id: 'ceratosaurus', name: '角鼻龙', en: 'Ceratosaurus', era: '侏罗纪晚期',
@@ -350,28 +350,28 @@ export const RIDERS = [
 //  ranged: 远程攻击配置（kind: arrow | spore | orb | fireball | ice）
 // ---------------------------------------------------------------------
 export const ENEMIES = {
-  slime:      { name: '史莱姆',   hp: 36,  dmg: 7,  speed: 4.2, radius: 0.9, atkRange: 1.4, atkCd: 1.3, score: 10, coins: 1, color: 0x5ad06a },
-  goblin:     { name: '哥布林',   hp: 50,  dmg: 9,  speed: 5.5, radius: 0.7, atkRange: 1.6, atkCd: 1.1, score: 15, coins: 2, color: 0x7ab03a },
-  bat:        { name: '吸血蝙蝠', hp: 28,  dmg: 6,  speed: 7.5, radius: 0.7, atkRange: 1.8, atkCd: 1.0, score: 12, coins: 1, flying: true, hover: 3.2, color: 0x4a3a5a },
-  scorpion:   { name: '沙漠巨蝎', hp: 80,  dmg: 12, speed: 5.0, radius: 1.3, atkRange: 2.2, atkCd: 1.4, score: 20, coins: 3, poison: 2, color: 0xb0702a },
-  skeleton:   { name: '骷髅战士', hp: 70,  dmg: 11, speed: 4.8, radius: 0.7, atkRange: 1.9, atkCd: 1.2, score: 18, coins: 2, color: 0xe8e2d0 },
-  archer:     { name: '骷髅弓手', hp: 45,  dmg: 9,  speed: 4.0, radius: 0.7, atkCd: 2.0, score: 20, coins: 3, color: 0xd8d2c0,
+  slime:      { name: '史莱姆',   hp: 36,  dmg: 3,  speed: 4.2, radius: 0.9, atkRange: 1.4, atkCd: 1.3, score: 10, coins: 1, color: 0x5ad06a },
+  goblin:     { name: '哥布林',   hp: 50,  dmg: 4,  speed: 5.5, radius: 0.7, atkRange: 1.6, atkCd: 1.1, score: 15, coins: 2, color: 0x7ab03a },
+  bat:        { name: '吸血蝙蝠', hp: 28,  dmg: 3,  speed: 7.5, radius: 0.7, atkRange: 1.8, atkCd: 1.0, score: 12, coins: 1, flying: true, hover: 3.2, color: 0x4a3a5a },
+  scorpion:   { name: '沙漠巨蝎', hp: 80,  dmg: 6, speed: 5.0, radius: 1.3, atkRange: 2.2, atkCd: 1.4, score: 20, coins: 3, poison: 2, color: 0xb0702a },
+  skeleton:   { name: '骷髅战士', hp: 70,  dmg: 5, speed: 4.8, radius: 0.7, atkRange: 1.9, atkCd: 1.2, score: 18, coins: 2, color: 0xe8e2d0 },
+  archer:     { name: '骷髅弓手', hp: 45,  dmg: 4,  speed: 4.0, radius: 0.7, atkCd: 2.0, score: 20, coins: 3, color: 0xd8d2c0,
                 ranged: { range: 24, speed: 32, kind: 'arrow', color: 0xeeeeee } },
-  wolf:       { name: '冰原狼',   hp: 60,  dmg: 10, speed: 8.5, radius: 1.0, atkRange: 1.8, atkCd: 1.0, score: 18, coins: 2, color: 0xc8d8e8 },
-  yeti:       { name: '雪怪',     hp: 180, dmg: 18, speed: 4.0, radius: 1.6, atkRange: 2.6, atkCd: 1.8, score: 40, coins: 6, color: 0xf0f4f8 },
-  mushroom:   { name: '毒孢菇',   hp: 55,  dmg: 8,  speed: 3.0, radius: 0.9, atkCd: 2.2, score: 18, coins: 2, color: 0xb04ad0,
+  wolf:       { name: '冰原狼',   hp: 60,  dmg: 5, speed: 8.5, radius: 1.0, atkRange: 1.8, atkCd: 1.0, score: 18, coins: 2, color: 0xc8d8e8 },
+  yeti:       { name: '雪怪',     hp: 180, dmg: 9, speed: 4.0, radius: 1.6, atkRange: 2.6, atkCd: 1.8, score: 40, coins: 6, color: 0xf0f4f8 },
+  mushroom:   { name: '毒孢菇',   hp: 55,  dmg: 4,  speed: 3.0, radius: 0.9, atkCd: 2.2, score: 18, coins: 2, color: 0xb04ad0,
                 ranged: { range: 18, speed: 18, kind: 'spore', color: 0xb070ff, poison: 2 } },
-  wisp:       { name: '幽魂鬼火', hp: 40,  dmg: 9,  speed: 6.0, radius: 0.7, atkCd: 2.0, score: 22, coins: 3, flying: true, hover: 2.8, color: 0x7affd0,
+  wisp:       { name: '幽魂鬼火', hp: 40,  dmg: 4,  speed: 6.0, radius: 0.7, atkCd: 2.0, score: 22, coins: 3, flying: true, hover: 2.8, color: 0x7affd0,
                 ranged: { range: 20, speed: 22, kind: 'orb', color: 0x7affd0 } },
-  imp:        { name: '火焰小鬼', hp: 55,  dmg: 10, speed: 6.5, radius: 0.7, atkCd: 1.8, score: 22, coins: 3, color: 0xe04a1a,
+  imp:        { name: '火焰小鬼', hp: 55,  dmg: 5, speed: 6.5, radius: 0.7, atkCd: 1.8, score: 22, coins: 3, color: 0xe04a1a,
                 ranged: { range: 20, speed: 26, kind: 'fireball', color: 0xff6a1a } },
-  golem:      { name: '岩石傀儡', hp: 260, dmg: 22, speed: 3.5, radius: 1.8, atkRange: 3.0, atkCd: 2.2, score: 60, coins: 8, color: 0x6a5a50 },
-  mage:       { name: '暗影法师', hp: 90,  dmg: 14, speed: 4.5, radius: 0.8, atkCd: 2.4, score: 35, coins: 5, teleport: true, color: 0x6a2ab0,
+  golem:      { name: '岩石傀儡', hp: 260, dmg: 11, speed: 3.5, radius: 1.8, atkRange: 3.0, atkCd: 2.2, score: 60, coins: 8, color: 0x6a5a50 },
+  mage:       { name: '暗影法师', hp: 90,  dmg: 7, speed: 4.5, radius: 0.8, atkCd: 2.4, score: 35, coins: 5, teleport: true, color: 0x6a2ab0,
                 ranged: { range: 26, speed: 24, kind: 'orb', color: 0xb04aff, homing: 1.5 } },
   // 剧毒小蛛：从树上垂丝落下，落地后原地蓄力喷毒雾——伤害按天灾算（15，同落石），不是普通小兵
   spiderling: { name: '剧毒小蛛', hp: 45, dmg: 30, speed: 0, radius: 0.6, atkCd: 2.6, score: 14, coins: 2, color: 0x3a3a2a,
                 drop: 14, mist: { radius: 4.2, windup: 0.8, poison: 3 } },
-  darkKnight: { name: '暗影骑士', hp: 220, dmg: 20, speed: 5.5, radius: 1.1, atkRange: 2.6, atkCd: 1.5, score: 50, coins: 7, color: 0x2a2a3a },
+  darkKnight: { name: '暗影骑士', hp: 220, dmg: 10, speed: 5.5, radius: 1.1, atkRange: 2.6, atkCd: 1.5, score: 50, coins: 7, color: 0x2a2a3a },
 };
 
 // ---------------------------------------------------------------------
@@ -380,7 +380,7 @@ export const ENEMIES = {
 // ---------------------------------------------------------------------
 export const BOSSES = {
   // patterns：三个招式；skills：招式名（出招时在侧边提示）；anim：新招式借用模型已有的动作
-  spider:     { name: '剧毒蛛后', title: '丛林之主',   hp: 7000, dmg: 16, speed: 6.5, radius: 3.2, height: 4,
+  spider:     { name: '剧毒蛛后', title: '丛林之主',   hp: 7300, dmg: 16, speed: 6.5, radius: 3.2, height: 4,
                 patterns: ['web', 'pounce', 'brood'], summon: ['spiderling'],
                 skills: { web: '蛛网陷阱', pounce: '毒牙扑杀', brood: '蛛卵孵化' },
                 anim: { web: 'volley', pounce: 'slam', brood: 'summon' }, projColor: 0x9cff3a, color: 0x3a2a4a },
@@ -414,6 +414,16 @@ export const BOSSES = {
 //  关卡 / 地形
 // ---------------------------------------------------------------------
 // 无尽模式首领出场顺序：按实测纯攻击（玩家每秒掉血）由弱到强，循环出场
+// 泰坦之王：宠物模式打败黑心博士和他的恐龙之后出场，守着宝藏，打败它才能拿到宝藏（关卡奖励）。
+// 体型是普通泰坦的两倍；固定数值，不吃难度倍率。普通攻击 45，每 5 秒甩尾一次 50 伤害并让宠物速度 −0.1
+BOSSES.titanKing = {
+  name: '泰坦之王', title: '宝藏守护者', hp: 500, dmg: 45, speed: 5, radius: 3.4, height: 7.8,
+  king: true, tailDmg: 50, tailEvery: 5, tailSlow: 0.1, clawCd: 1.8,
+  patterns: ['claw', 'tailSwipe'], summon: [],
+  skills: { claw: '巨爪横扫', tailSwipe: '甩尾重击' },
+  projColor: 0x9a4aff, color: 0x2c2c33, phases: 1,
+};
+
 export const ENDLESS_BOSSES = ['sandworm', 'hydra', 'frostGiant', 'magmaGolem', 'overlord', 'spider', 'mantis'];
 
 export const LEVELS = [
@@ -702,7 +712,7 @@ export const PETS = [
     body: 'theropod', scale: 1.3, riderScale: 1.0,
     features: ['bigHead', 'tinyArms', 'stripes', 'tyrantSkull'],
     colors: { main: 0xc8381c, belly: 0xffb04a, accent: 0x6a1408, extra: 0xff7a1a, eye: 0xffe040 },
-    stats: { hp: 1050, atk: 45, def: 0.2, speed: 9.5, reach: 2.6, atkRate: 0.85 },
+    stats: { hp: 1050, atk: 50, def: 0.2, speed: 9.5, reach: 2.6, atkRate: 0.9 },
     attack: 'bite', feed: 'buffalo',
     skill: { type: 'roar', name: '烈焰咆哮', desc: '震耳欲聋的咆哮，伤害前方整条道路上的敌人并眩晕 2.5 秒。', cd: 12, power: 1.5, radius: 14, stun: 2.5 },
   },
@@ -712,7 +722,7 @@ export const PETS = [
     body: 'theropod', scale: 1.3, riderScale: 1.0,
     features: ['browHorns', 'stripes'],
     colors: { main: 0x2f9a3a, belly: 0xd4f2a0, accent: 0x14501c, extra: 0x9cff3a, eye: 0xd8ff3a },
-    stats: { hp: 1020, atk: 44, def: 0.18, speed: 11, reach: 2.5, atkRate: 1.0 },
+    stats: { hp: 1020, atk: 44, def: 0.18, speed: 11, reach: 2.5, atkRate: 1.1 },
     attack: 'bite', feed: 'deer',
     skill: { type: 'venom', name: '剧毒喷吐', desc: '扇形喷出 7 团毒液，命中敌人持续中毒。', cd: 8, power: 1.5, count: 7, spread: 50, poison: 4 },
   },
@@ -752,18 +762,18 @@ Object.assign(ENEMIES, {
   darkAnt:       { name: '黑化巨蚁',   hp: 60,  dmg: 2,  speed: 6.0, radius: 0.8, atkRange: 1.5, atkCd: 1.0, score: 12, coins: 1, color: 0x2a1c22 },
   darkSnake:     { name: '黑化毒蛇',   hp: 55,  dmg: 3,  speed: 6.5, radius: 0.7, atkRange: 1.7, atkCd: 1.1, score: 14, coins: 2, color: 0x2c2438, poison: 2 },
   darkWolf:      { name: '黑化恶狼',   hp: 75,  dmg: 3,  speed: 8.5, radius: 1.0, atkRange: 1.8, atkCd: 1.0, score: 16, coins: 2, color: 0x1c1a24, eye: 0xff2a2a, shard: 0x9a3aff },
-  darkSpider:    { name: '黑化蜘蛛',   hp: 60,  dmg: 2,  speed: 6.0, radius: 0.85, atkRange: 1.5, atkCd: 1.0, score: 14, coins: 2, color: 0x241a2e },
+  darkSpider:    { name: '黑化蜘蛛',   hp: 90,  dmg: 4,  speed: 6.0, radius: 0.85, atkRange: 1.5, atkCd: 1 / 1.1, score: 14, coins: 2, color: 0x241a2e },
   darkCentipede: { name: '黑化蜈蚣',   hp: 80,  dmg: 3,  speed: 7.0, radius: 0.9, atkRange: 1.9, atkCd: 1.1, score: 16, coins: 2, color: 0x3a1c2a, poison: 2 },
   darkEagle:     { name: '黑化金雕',   hp: 130, dmg: 4,  speed: 7.5, radius: 0.9, atkRange: 2.0, atkCd: 1.2, score: 24, coins: 3, flying: true, hover: 3.0, color: 0x6a5420 },
   darkZombie:    { name: '黑化僵尸',   hp: 180, dmg: 4,  speed: 4.4, radius: 0.9, atkRange: 1.9, atkCd: 1.3, score: 26, coins: 3, color: 0x6a7a58 },
-  darkTiger:     { name: '黑化猛虎',   hp: 160, dmg: 5,  speed: 8.0, radius: 1.15, atkRange: 2.0, atkCd: 1.1, score: 28, coins: 4, color: 0x7a3a14 },
-  darkLion:      { name: '黑化雄狮',   hp: 170, dmg: 5,  speed: 7.5, radius: 1.2, atkRange: 2.1, atkCd: 1.2, score: 28, coins: 4, color: 0x8a6420 },
+  darkTiger:     { name: '黑化猛虎',   hp: 160, dmg: 8,  speed: 8.0, radius: 1.15, atkRange: 2.0, atkCd: 1.1, score: 28, coins: 4, color: 0x7a3a14 },
+  darkLion:      { name: '黑化雄狮',   hp: 170, dmg: 7,  speed: 7.5, radius: 1.2, atkRange: 2.1, atkCd: 1.2, score: 28, coins: 4, color: 0x8a6420 },
   darkBear:      { name: '黑化棕熊',   hp: 240, dmg: 5,  speed: 5.0, radius: 1.5, atkRange: 2.4, atkCd: 1.5, score: 34, coins: 5, color: 0x4a2c1c, eye: 0xff2a2a, skin: 0x6a4a34, ears: true },
   // 攻击力超强
-  darkWyvern:    { name: '黑化飞龙',   hp: 380, dmg: 8,  speed: 7.0, radius: 1.5, atkRange: 2.6, atkCd: 1.4, score: 60, coins: 8, flying: true, hover: 3.4, color: 0x3a2a5a },
-  darkFlytrap:   { name: '黑化捕蝇草', hp: 150, dmg: 3,  speed: 0,   radius: 1.0, atkRange: 2.4, atkCd: 1.0, score: 20, coins: 3, color: 0x4a2a5a },
-  darkCroc:      { name: '黑化巨鳄',   hp: 560, dmg: 10, speed: 5.0, radius: 1.8, atkRange: 3.0, atkCd: 1.7, score: 80, coins: 10, color: 0x2a3a2e },
-  darkLizard:    { name: '黑化蜥蜴怪', hp: 620, dmg: 10, speed: 5.5, radius: 1.8, atkRange: 3.2, atkCd: 1.7, score: 90, coins: 12, color: 0x2e3a2a },
+  darkWyvern:    { name: '黑化飞龙',   hp: 350, dmg: 8,  speed: 7.0, radius: 1.5, atkRange: 2.6, atkCd: 1.4, score: 60, coins: 8, flying: true, hover: 3.4, color: 0x3a2a5a },
+  darkFlytrap:   { name: '黑化捕蝇草', hp: 70,  dmg: 3,  speed: 0,   radius: 1.0, atkRange: 2.4, atkCd: 1.0, score: 20, coins: 3, color: 0x4a2a5a },
+  darkCroc:      { name: '黑化巨鳄',   hp: 350, dmg: 10, speed: 5.0, radius: 1.8, atkRange: 3.0, atkCd: 1.7, score: 80, coins: 10, color: 0x2a3a2e },
+  darkLizard:    { name: '黑化蜥蜴怪', hp: 350, dmg: 10, speed: 5.5, radius: 1.8, atkRange: 3.2, atkCd: 1.7, score: 90, coins: 12, color: 0x2e3a2a },
 });
 // 三大泰坦：黑心博士的坐骑血量降到一半时，博士召唤它们助战（数值固定，不吃关卡倍率）
 Object.assign(ENEMIES, {

@@ -185,6 +185,7 @@ export function startMove(f, name) {
     case 'bog': M.dur = 1.3; break;
     case 'pounce': M.windup = 0.75 * FAST; M.dur = M.windup + 0.7; M.sx = f.pos.x; M.sz = f.pos.z; M.group = new Set(); break;
     case 'quicksand': M.dur = 1.0; break;
+    case 'tailSwipe': M.windup = 0.95 * FAST; M.dur = M.windup + 0.9; M.hitT = 0.6 * M.dur + 0.05; break;
     case 'chargeBite': M.windup = 1.3 * FAST; M.lunge = 0.25; M.dur = M.windup + M.lunge + 0.5; M.sx = f.pos.x; M.sz = f.pos.z; break;
     case 'icicles': M.dur = 1.15 * FAST + 0.6; break;
     case 'voidLance': M.dur = 1.0 * FAST + 1.0 + 0.6; break;
@@ -438,6 +439,22 @@ export function runMove(f, M, dt) {
         const p = live ? { x: live.pos.x, z: live.pos.z } : M.p;
         H.zone(f, { x: p.x, z: p.z, r: 7.5, life: 4.5, pull: 6, core: 2.6, dps: B * 0.3, color: 0xe0b060 });
         A.fx.ring(p, 7.5, 0.6, 0xe0b060);
+      }
+      break;
+    }
+    case 'tailSwipe': {
+      // 泰坦之王甩尾：没有预警圈，整个身子转一圈，尾巴扫过身边一大圈；50 伤害，被扫中的速度 −0.1
+      if (t < M.windup) { faceTg(); break; }
+      if (t >= M.hitT && once('swipe')) {
+        const def = f.info.def, r = f.radius + 6.5;
+        A.fx.ring(f.pos, r, 0.5, 0xb04aff);
+        A.fx.burst({ x: f.pos.x, y: 0.6, z: f.pos.z }, { n: 36, speed: 11, up: 3, color: 0xd8c090 });
+        A.shake(0.45);
+        for (const g of H.foesOf(f)) {
+          if (g.dead || g.hidden) continue;
+          if (Math.hypot(g.pos.x - f.pos.x, g.pos.z - f.pos.z) - g.radius * 0.6 > r) continue;
+          if (g.takeHit(def.tailDmg, f, { knock: 14, big: true }) > 0) g.loseSpeed(def.tailSlow);
+        }
       }
       break;
     }

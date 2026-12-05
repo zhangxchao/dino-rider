@@ -20,7 +20,7 @@ import { updateBend } from './bend.js';
 // ---------------------------------------------------------------------
 //  名册
 // ---------------------------------------------------------------------
-export const BOSS_KEYS = ['spider', 'sandworm', 'frostGiant', 'hydra', 'magmaGolem', 'overlord', 'mantis'];
+export const BOSS_KEYS = ['spider', 'sandworm', 'frostGiant', 'hydra', 'magmaGolem', 'overlord', 'mantis', 'titanKing'];
 /** 黑化小怪：宠物模式里出现的全部黑化怪（三档 + 捕蝇草） */
 export const DARK_KEYS = [...DARK_TIERS[1], ...DARK_TIERS[2], ...DARK_TIERS[3], 'darkFlytrap'];
 /** 普通小怪：跑道里的小兵（剧毒小蛛不会走路，只在蛛后的「蛛卵孵化」里出现） */
@@ -51,6 +51,8 @@ export function creatureInfo(id) {
   }
   if (BOSS_KEYS.includes(id)) {
     const b = BOSSES[id];
+    // 泰坦之王：普通攻击就是它的巨爪（45，约 1.8 秒一下），甩尾按固定 5 秒一次
+    if (b.king) return { id, kind: 'boss', def: b, name: b.name, hp: b.hp, atk: b.dmg, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: b.clawCd, canBoost: false };
     return { id, kind: 'boss', def: b, name: b.name, hp: b.hp, atk: b.dmg * 2, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: 1.5, canBoost: false };
   }
   const e = ENEMIES[id];
@@ -254,7 +256,7 @@ class Fighter {
     this.fever = 0;
     this.slow = 0;
     this.target = null; this.retarget = 0;
-    this.bossCd = 1.2 + Math.random() * 1.2; this.bossK = Math.floor(Math.random() * 3);
+    this.bossCd = info.def.king ? info.def.tailEvery : 1.2 + Math.random() * 1.2; this.bossK = Math.floor(Math.random() * 3);
     this.bm = null;                  // 首领正在放的招式（arenaBoss.js）
     this.lift = 0; this.burrowK = 0; this.hidden = false; this.vanish = false;
     this.castOnce = false;           // 单挑保底：这只是不是已经放过一次技能 / 首领招式
@@ -335,6 +337,14 @@ class Fighter {
     this.root.scale.setScalar(this.baseScale);
     this.arena.fx.burst(this.pos, { n: 26, speed: 7, up: 6, color: 0xffe0a0, life: 0.9 });
     this.arena.onDeath(this);
+  }
+
+  /** 泰坦之王甩尾：速度 −v（这一局一直有效，可叠加） */
+  loseSpeed(v) {
+    if (this.dead || v <= 0) return;
+    this.speedLoss = (this.speedLoss || 0) + v;
+    this.speed = Math.max(1, this.speed - v * 0.62);
+    this.arena.floatText(this, t('float.speedDown', { n: v }), 'info');
   }
 
   heal(v) { if (!this.dead) { this.hp = Math.min(this.maxHp, this.hp + v); this.arena.floatText(this, '+' + Math.round(v), 'heal'); } }
@@ -687,7 +697,7 @@ class Fighter {
     const tg = this.target;
     if (!tg || tg.dead) return;
     if (this.pos.distanceTo(tg.pos) > this.range(tg) * 1.35) return;
-    const dmg = this.atkPower() * (0.9 + Math.random() * 0.2);
+    const dmg = this.atkPower() * (this.info.def.king ? 1 : 0.9 + Math.random() * 0.2);   // 泰坦之王的巨爪固定 45
     const rg = this.info.def.ranged;
     if (rg && this.kind !== 'boss') {
       // 远程小怪：朝目标射一发（弓箭 / 孢子 / 魔法球 / 火球）
@@ -707,22 +717,22 @@ class Fighter {
   /** 首领专属：用跑道里对玩家放的那几招（没有预警、出招更快，伤害系数不变），见 arenaBoss.js */
   bossThink(dt, foes) {
     if (this.kind !== 'boss' || this.dead) return;
-    if (this.bm) { if (runMove(this, this.bm, dt)) this.endBossMove(); return; }
-    this.bossCd -= dt;
+    this.bossCd -= dt;                // 泰坦之王的甩尾是固定 5 秒一次：放招期间也照样计时
+    if (this.bm) { if (runMove(this, this.bm, dt)) this.endBossMove(); if (!this.info.def.king) this.bossCd += dt; return; }
     if (this.bossCd <= 0 && this.stun <= 0 && foes.some((f) => !f.dead && !f.hidden)) this.startBossMove();
   }
 
   startBossMove() {
     const def = this.info.def;
     const pats = def.patterns || ['slam'];
-    const name = pats[this.bossK++ % pats.length];
+    const name = def.king ? 'tailSwipe' : pats[this.bossK++ % pats.length];
     if (!this.target || this.target.dead) this.pickTarget(this.arena.teams[this.team === 'A' ? 'B' : 'A']);
     this.bm = startMove(this, name);
     this.atkT = -1;
     this.castOnce = true;
     const sk = def.skills && def.skills[name];
     if (sk) this.arena.floatText(this, sk, 'info');
-    this.bossCd = BOSS_REST[0] + Math.random() * (BOSS_REST[1] - BOSS_REST[0]);
+    this.bossCd = def.king ? def.tailEvery : BOSS_REST[0] + Math.random() * (BOSS_REST[1] - BOSS_REST[0]);
   }
 
   endBossMove() {

@@ -1,5 +1,5 @@
 // 本地存档（localStorage）
-import { LEVELS, UPGRADES, upgradeCost, GEM, GEM_COLORS, emptyGemBag, gemColor } from './data.js';
+import { LEVELS, UPGRADES, upgradeCost, GEM, GEM_COLORS, emptyGemBag, gemColor, DINOS } from './data.js';
 
 const KEY = 'dino-rider-save-v1';
 
@@ -38,7 +38,7 @@ function defaults() {
   return {
     coins: 0,
     unlocked: 1,                       // 已解锁关卡数
-    levelOrder: 2,                     // 关卡顺序版本（2 = 由易到难）
+    levelOrder: 3,                     // 关卡顺序版本（2 = 由易到难；3 = 最前面加了密室城堡）
     upgradesRefunded: true,            // 升级工坊已移除（老存档读取时退还金币）
     stars: LEVELS.map(() => 0),
     bestTime: LEVELS.map(() => 0),
@@ -53,6 +53,7 @@ function defaults() {
     gems: emptyGemBag(),               // 宝石袋：按颜色计数，还没镶嵌的
     dinoGems: {},                      // 每只恐龙镶嵌的宝石颜色（数组，最多 5 颗）
     dinoSkin: {},                      // 每只恐龙当前穿的皮肤
+    cards: {},                         // 恐龙卡牌：恐龙 id -> 张数（每张耐打度 +4%）
     pets: defaultPets(),               // 宠物模式：拥有的宠物、住所、选好的骑手 / 装备 / 技能
     tutorialDone: false,               // 新手引导是否完成
     tutUlt: false,                     // 是否提示过觉醒
@@ -78,6 +79,16 @@ function normalizeGems(s) {
   return { gems: bag, dinoGems };
 }
 
+function normalizeCards(c) {
+  const out = {};
+  if (!c || typeof c !== 'object') return out;
+  for (const d of DINOS) { const n = Math.max(0, c[d.id] | 0); if (n) out[d.id] = n; }
+  return out;
+}
+
+/** 这只恐龙有几张卡（宠物没有卡） */
+export function cardCount(id) { return (save.cards && save.cards[id]) | 0; }
+
 function load() {
   const d = defaults();
   try {
@@ -91,8 +102,13 @@ function load() {
       s.stars = remap(s.stars);
       s.bestTime = remap(s.bestTime);
       s.unlocked = LEVELS.length;
+    } else if (s.levelOrder < 3) {
+      // 密室城堡插到了第一个：原来的星数 / 最佳时间整体往后挪一格
+      if (Array.isArray(s.stars)) s.stars = [0, ...s.stars];
+      if (Array.isArray(s.bestTime)) s.bestTime = [0, ...s.bestTime];
+      s.unlocked = Math.min(LEVELS.length, (s.unlocked || 1) + 1);
     }
-    s.levelOrder = 2;
+    s.levelOrder = 3;
     // 升级工坊已移除：把买过的升级按原价全部退还成金币（只退一次）
     if (!s.upgradesRefunded && s.upgrades) {
       let refund = 0;
@@ -111,6 +127,7 @@ function load() {
       dinoWins: { ...(s.dinoWins || {}) },
       skins: Array.from(new Set(['default', ...(s.skins || [])])),
       dinoSkin: { ...(s.dinoSkin || {}) },
+      cards: normalizeCards(s.cards),
       ...normalizeGems(s),
       pets: normalizePets(s.pets),
       // 老玩家（玩过至少一局）不再弹新手引导

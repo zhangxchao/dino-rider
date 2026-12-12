@@ -371,6 +371,10 @@ export const ENEMIES = {
   // 剧毒小蛛：从树上垂丝落下，落地后原地蓄力喷毒雾——伤害按天灾算（15，同落石），不是普通小兵
   spiderling: { name: '剧毒小蛛', hp: 45, dmg: 30, speed: 0, radius: 0.6, atkCd: 2.6, score: 14, coins: 2, color: 0x3a3a2a,
                 drop: 14, mist: { radius: 4.2, windup: 0.8, poison: 3 } },
+  // 密室城堡的特殊小怪：复活雕像第一次被打倒会碎成一地石块，1.5 秒后拼回来、带一半血再站起来（只复活一次）；
+  // 密室小鬼个头小、跑得快、左右乱窜
+  reviveStatue: { name: '复活雕像', hp: 90, dmg: 4, speed: 3.6, radius: 1.0, atkRange: 2.0, atkCd: 1.5, score: 22, coins: 3, color: 0x9a968c, revive: 0.5 },
+  chamberImp: { name: '密室小鬼', hp: 40, dmg: 3, speed: 7.5, radius: 0.6, atkRange: 1.5, atkCd: 0.9, score: 14, coins: 2, color: 0x6a5a8a },
   darkKnight: { name: '暗影骑士', hp: 220, dmg: 10, speed: 5.5, radius: 1.1, atkRange: 2.6, atkCd: 1.5, score: 50, coins: 7, color: 0x2a2a3a },
 };
 
@@ -380,7 +384,7 @@ export const ENEMIES = {
 // ---------------------------------------------------------------------
 export const BOSSES = {
   // patterns：三个招式；skills：招式名（出招时在侧边提示）；anim：新招式借用模型已有的动作
-  spider:     { name: '剧毒蛛后', title: '丛林之主',   hp: 7300, dmg: 16, speed: 6.5, radius: 3.2, height: 4,
+  spider:     { name: '剧毒蛛后', title: '丛林之主',   hp: 11000, dmg: 16, speed: 6.5, radius: 3.2, height: 4,
                 patterns: ['web', 'pounce', 'brood'], summon: ['spiderling'],
                 skills: { web: '蛛网陷阱', pounce: '毒牙扑杀', brood: '蛛卵孵化' },
                 anim: { web: 'volley', pounce: 'slam', brood: 'summon' }, projColor: 0x9cff3a, color: 0x3a2a4a },
@@ -410,15 +414,24 @@ export const BOSSES = {
                 projColor: 0x9cff3a, color: 0x5a9a3a, phases: 3 },
 };
 
+// 密室机甲（密室城堡的首领，最简单的一个）：右臂是带枪口的机枪，发射炮弹每颗 10；机械重拳、机械闪电各 20
+// 伤害按基础伤害 20 算：炮弹 ×0.5，重拳 / 闪电 ×1.0
+BOSSES.chamberMech = {
+  name: '密室机甲', title: '城堡守卫', hp: 6000, dmg: 20, speed: 5, radius: 3.0, height: 6.5,
+  patterns: ['gatling', 'mechPunch', 'mechBolt'], summon: [],
+  skills: { gatling: '机枪炮弹', mechPunch: '机械重拳', mechBolt: '机械闪电' },
+  projColor: 0xffa040, color: 0x5a6070, phases: 2,
+};
+
 // ---------------------------------------------------------------------
 //  关卡 / 地形
 // ---------------------------------------------------------------------
 // 无尽模式首领出场顺序：按实测纯攻击（玩家每秒掉血）由弱到强，循环出场
 // 泰坦之王：宠物模式打败黑心博士和他的恐龙之后出场，守着宝藏，打败它才能拿到宝藏（关卡奖励）。
-// 体型是普通泰坦的两倍；固定数值，不吃难度倍率。普通攻击 45，每 5 秒甩尾一次 50 伤害并让宠物速度 −0.1
+// 体型是普通泰坦的两倍；固定数值，不吃难度倍率。普通攻击 45（每秒 0.9 下），每 5 秒甩尾一次 50 伤害并让宠物速度 −0.1
 BOSSES.titanKing = {
   name: '泰坦之王', title: '宝藏守护者', hp: 500, dmg: 45, speed: 5, radius: 3.4, height: 7.8,
-  king: true, tailDmg: 50, tailEvery: 5, tailSlow: 0.1, clawCd: 1.8,
+  king: true, tailDmg: 50, tailEvery: 5, tailSlow: 0.1, clawCd: 1 / 0.9,
   patterns: ['claw', 'tailSwipe'], summon: [],
   skills: { claw: '巨爪横扫', tailSwipe: '甩尾重击' },
   projColor: 0x9a4aff, color: 0x2c2c33, phases: 1,
@@ -426,7 +439,11 @@ BOSSES.titanKing = {
 
 export const ENDLESS_BOSSES = ['sandworm', 'hydra', 'frostGiant', 'magmaGolem', 'overlord', 'spider', 'mantis'];
 
+// id 是译文的键（不按顺序）；关卡顺序 = 数组顺序，由易到难。密室城堡最简单，排在第一个
 export const LEVELS = [
+  { id: 7, name: '密室城堡', biome: 'castle',  boss: 'chamberMech', length: 1100,
+    desc: '闯进古老城堡的地下密室：小心头顶砸下的机关锯锤，打碎会复活的雕像，抓住乱窜的密室小鬼，最后打倒密室机甲！',
+    pool: { chamberImp: 4, reviveStatue: 3, slime: 2, goblin: 1 }, elite: 'reviveStatue', reward: 150, mul: 1.0 },
   { id: 0, name: '炽热沙海', biome: 'desert',  boss: 'sandworm',   length: 1250,
     desc: '烈日下的古道，骷髅与巨蝎挡路，沙虫在沙丘下游走。',
     pool: { scorpion: 3, skeleton: 3, archer: 2, goblin: 2 }, elite: 'scorpion', reward: 180, mul: 1.25 },
@@ -517,7 +534,7 @@ export const GATES = {
 };
 
 export const BIOME_NAMES = {
-  jungle: '丛林', desert: '沙漠', frost: '雪原', swamp: '沼泽', volcano: '火山', shadow: '暗影', hive: '虫巢',
+  jungle: '丛林', desert: '沙漠', frost: '雪原', swamp: '沼泽', volcano: '火山', shadow: '暗影', hive: '虫巢', castle: '城堡',
 };
 
 // ---------------------------------------------------------------------
@@ -578,6 +595,28 @@ export const DINO_RANK = (() => {
     return [id, { rank, stars: rank <= 8 ? 3 : rank <= 16 ? 2 : 1 }];
   }));
 })();
+
+// ---------------------------------------------------------------------
+//  恐龙卡牌（商城）：随机抽恐龙卡，每张卡让那只恐龙的耐打度（最大生命）+4%，同一只的卡可以叠加
+//  tiers：每张牌从哪一档里抽（3 / 2 / 1 星；null = 全部恐龙里随机）
+// ---------------------------------------------------------------------
+export const CARD = { hp: 0.04 };
+export const CARD_PACKS = [
+  { id: 'any1',  icon: '🃏', tiers: [null],          price: 50 },    // 普通恐龙卡牌：随机
+  { id: 'high1', icon: '🥇', tiers: [3],             price: 60 },    // 高级：三星恐龙里随机
+  { id: 'mid1',  icon: '🥈', tiers: [2],             price: 50 },    // 中级：二星恐龙里随机
+  { id: 'low1',  icon: '🥉', tiers: [1],             price: 40 },    // 低级：一星恐龙里随机
+  { id: 'any2',  icon: '🎴', tiers: [null, null],    price: 100 },   // 两张：随机
+  { id: 'any3',  icon: '🎴', tiers: [null, null, null], price: 150 }, // 三张：随机
+  { id: 'each3', icon: '🌈', tiers: [3, 2, 1],       price: 150 },   // 三张：三星、二星、一星各一张
+];
+/** 抽一张卡：tier = 1 / 2 / 3 星，或 null（全部恐龙） */
+export function drawCard(tier, rand = Math.random) {
+  const list = tier ? DINOS.filter((d) => DINO_RANK[d.id].stars === tier) : DINOS;
+  return list[Math.floor(rand() * list.length)].id;
+}
+/** n 张卡带来的生命加成（按恐龙本身的血量算 4% 一张） */
+export const cardHpBonus = (baseHp, n) => Math.round(baseHp * CARD.hp * (n || 0));
 
 // ---------------------------------------------------------------------
 //  皮肤：用金币解锁，只改外观（颜色 / 金属度 / 发光），数值完全不变
@@ -714,7 +753,8 @@ export const PETS = [
     colors: { main: 0xc8381c, belly: 0xffb04a, accent: 0x6a1408, extra: 0xff7a1a, eye: 0xffe040 },
     stats: { hp: 1050, atk: 50, def: 0.2, speed: 9.5, reach: 2.6, atkRate: 0.9 },
     attack: 'bite', feed: 'buffalo',
-    skill: { type: 'roar', name: '烈焰咆哮', desc: '震耳欲聋的咆哮，伤害前方整条道路上的敌人并眩晕 2.5 秒。', cd: 12, power: 1.5, radius: 14, stun: 2.5 },
+    // 烈火燃烧：敌人脚下燃起烈火，每次 15 伤害、每秒 2 次、持续 5 秒（固定伤害，不看攻击力）
+    skill: { type: 'inferno', name: '烈火燃烧', desc: '前方整条道路上的敌人脚下燃起烈火：每次 15 伤害，每秒烧 2 次，持续 5 秒。', cd: 12, dmg: 15, perSec: 2, duration: 5, range: 34, radius: 14 },
   },
   {
     id: 'venomAllo', modelId: 'allosaurus', name: '毒液异特龙', en: 'Venom Allosaurus', era: '侏罗纪晚期',
@@ -760,7 +800,7 @@ export function petRiderDef(riderId, gearId, skillId) {
 // ---------------------------------------------------------------------
 Object.assign(ENEMIES, {
   darkAnt:       { name: '黑化巨蚁',   hp: 60,  dmg: 2,  speed: 6.0, radius: 0.8, atkRange: 1.5, atkCd: 1.0, score: 12, coins: 1, color: 0x2a1c22 },
-  darkSnake:     { name: '黑化毒蛇',   hp: 55,  dmg: 3,  speed: 6.5, radius: 0.7, atkRange: 1.7, atkCd: 1.1, score: 14, coins: 2, color: 0x2c2438, poison: 2 },
+  darkSnake:     { name: '黑化毒蛇',   hp: 100, dmg: 3,  speed: 6.5, radius: 0.7, atkRange: 1.7, atkCd: 1.1, score: 14, coins: 2, color: 0x2c2438, poison: 2 },
   darkWolf:      { name: '黑化恶狼',   hp: 75,  dmg: 3,  speed: 8.5, radius: 1.0, atkRange: 1.8, atkCd: 1.0, score: 16, coins: 2, color: 0x1c1a24, eye: 0xff2a2a, shard: 0x9a3aff },
   darkSpider:    { name: '黑化蜘蛛',   hp: 90,  dmg: 4,  speed: 6.0, radius: 0.85, atkRange: 1.5, atkCd: 1 / 1.1, score: 14, coins: 2, color: 0x241a2e },
   darkCentipede: { name: '黑化蜈蚣',   hp: 80,  dmg: 3,  speed: 7.0, radius: 0.9, atkRange: 1.9, atkCd: 1.1, score: 16, coins: 2, color: 0x3a1c2a, poison: 2 },
@@ -789,8 +829,9 @@ export const DARK_TIERS = {
   3: ['darkWyvern', 'darkLizard', 'darkCroc'],
 };
 
-// 宠物模式每关的怪物组成（地形沿用原来的 7 关）
+// 宠物模式每关的怪物组成（和 LEVELS 一一对应，地形沿用）
 export const PET_LEVELS = [
+  { pool: { darkAnt: 3, darkSnake: 3, darkSpider: 2, chamberImp: 2 },                                              elite: 'darkEagle' },
   { pool: { darkAnt: 3, darkSnake: 3, darkSpider: 2, darkCentipede: 2, darkFlytrap: 1 },                       elite: 'darkEagle' },
   { pool: { darkWolf: 4, darkSnake: 2, darkAnt: 2, darkFlytrap: 1 },                                               elite: 'darkBear' },
   { pool: { darkSpider: 3, darkSnake: 3, darkCentipede: 2, darkAnt: 2, darkFlytrap: 2 },                           elite: 'darkZombie' },

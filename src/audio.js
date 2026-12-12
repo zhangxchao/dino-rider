@@ -539,6 +539,15 @@ const THEMES = {
     drums: { toll: 'x...............', kick: 'x..x....x..x..o.', snare: '....o.......o...' },
     rev: 0.45, vol: 1,
   },
+  castle: {
+    bpm: 88, root: 50, scale: HARM_MINOR, prog: [0, 3, 4, 0, 5, 3, 4, 4], density: 'medium', melOct: 1, intro: 2,
+    lead: 'bell', leadVol: 0.8, lead2: 'lead', lead2Vol: 0.3,
+    pad: 'choir', padOct: 0, padEvery: 16, padVol: 0.8,
+    bass: 'bassPluck', bassOct: -1, bassPat: 'R...R...R...F...', bassVol: 0.85, bassHold: 3,
+    arp: 'lowPluck', arpOct: 0, arpPat: '0.1.2.1.0.1.2.1.', arpVol: 0.34,
+    drums: { toll: 'x...............', kick: 'x.......x.......', snare: '....o.......o...', hat: '..o...o...o...o.' },
+    rev: 0.45, vol: 1,
+  },
   boss: {
     bpm: 150, root: 42, scale: HARM_MINOR, prog: [0, 0, 5, 4, 0, 0, 3, 4], density: 'dense', melOct: 2, intro: 0,
     lead: 'brass', leadVol: 0.75, lead2: 'lead', lead2Vol: 0.4,

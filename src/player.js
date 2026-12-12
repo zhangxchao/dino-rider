@@ -5,7 +5,7 @@ import { save } from './save.js';
 import { input } from './input.js';
 import { createDinoModel } from './models/dinos.js';
 import { createRiderModel } from './models/riders.js';
-import { WEAPON_LEVELS, WEAPON_MAX, XP_NEED, RUN_SPEED, BALANCE, skinnedDef, GEM, gemCount } from './data.js';
+import { WEAPON_LEVELS, WEAPON_MAX, XP_NEED, RUN_SPEED, BALANCE, skinnedDef, GEM, gemCount, cardHpBonus } from './data.js';
 import { clamp, damp, rand, prepareModel, mergeStaticMeshes, rigidSkin } from './util.js';
 import { createShield, Afterimages } from './effects.js';
 import { t } from './i18n.js';
@@ -31,14 +31,15 @@ const FREEZE_COL = new THREE.Color(0x7a3ad8);
 const HURT_COL = new THREE.Color(1, 0.45, 0.4);
 const _rc = new THREE.Color();
 
-export function computeStats(dino, rider, up, gems = 0) {
+export function computeStats(dino, rider, up, gems = 0, cards = 0) {
   const s = dino.stats;
   const b = rider.bonus || {};
   const g = gemCount(gems); // 镶嵌的宝石：不论颜色，每颗 +2 攻击、+11 血
   const atk = (s.atk + GEM.atk * g) * (1 + 0.1 * up.atk) * (1 + (b.atk || 0));
   const speed = s.speed * (1 + 0.05 * up.speed) * (1 + (b.speed || 0));
   return {
-    maxHp: Math.round((s.hp + GEM.hp * g) * (1 + 0.1 * up.hp) * (1 + (b.hp || 0))),
+    // 恐龙卡牌：每张 +4% 耐打度（按恐龙本身血量算）
+    maxHp: Math.round((s.hp + GEM.hp * g + cardHpBonus(s.hp, cards)) * (1 + 0.1 * up.hp) * (1 + (b.hp || 0))),
     atk,
     ram: atk * 2.5 + 20,                  // 冲撞伤害：血量低于它的怪物直接撞飞
     def: Math.min(0.8, 1 - (1 - s.def) * (1 - 0.04 * up.def) * (1 - (b.def || 0))),
@@ -120,6 +121,7 @@ export class Player {
     this.skillAnim = -1;
     this.buffs = { frenzy: 0, fortress: 0, sprint: 0, power: 0, shield: 0, rage: 0, blaze: 0, magnet: 0 };
     this.blazePatches = [];
+    this.infernos = [];             // 烈火燃烧：烧在敌人脚下的火 { e, t, tick }
     this.blazeSpawnT = 0;
     this.blazeHit = new Set();
     this.rampAir = false;
@@ -340,6 +342,7 @@ export class Player {
     }
     if (this.shootT >= 0) { this.shootT += dt / 0.25; if (this.shootT >= 1) this.shootT = -1; }
     if (this.skill) this.updateSkill(dt);
+    this.updateInfernos(dt);
     this.updateBuffFx(dt);
 
     // --- 模型 ---
@@ -525,7 +528,7 @@ export class Player {
   skillColor(type) {
     return ({
       roar: 0xffc14a, charge: 0xffe14a, pounce: 0xffd36a, dive: 0xff8a3a, hateStomp: 0xff5a3a,
-      spin: 0xe8f4ff, stomp: 0xffc56a, sonic: 0x7ad4ff, venom: 0xb6ff4a,
+      spin: 0xe8f4ff, stomp: 0xffc56a, sonic: 0x7ad4ff, venom: 0xb6ff4a, inferno: 0xff6a1a,
       wave: 0x9ad7ff, spikes: 0xf4ecd2, frenzy: 0xff4a3a, fortress: 0xffd15a, sprint: 0x5ec8ff,
     })[type] || 0xffe08a;
   }
@@ -543,6 +546,9 @@ export class Player {
     switch (d.type) {
       case 'roar':
         lane(4 + d.radius * 2.4, g.track.roadHalf * 2, 0.34, z - 4);
+        break;
+      case 'inferno':
+        lane(4 + d.range, g.track.roadHalf * 2, 0.34, z - 4);
         break;
       case 'charge':
         lane(d.dist || 22, this.radius * 2 + 1.4, 0.3);
@@ -596,6 +602,7 @@ export class Player {
     meta.track('skill');
     switch (d.type) {
       case 'roar': s.dur = 1.2; break;
+      case 'inferno': s.dur = 0.8; break;
       case 'charge':
         s.dur = 1.5; s.invuln = true; s.noBite = true;
         g.audio.play('charge');
@@ -778,6 +785,26 @@ export class Player {
     }
   }
 
+  /** 烈火燃烧：每团火跟着敌人的脚走，每 0.5 秒烧一下（固定伤害），烧满时间就熄灭 */
+  updateInfernos(dt) {
+    const g = this.game, d = this.def.skill;
+    if (!this.infernos.length) return;
+    for (let i = this.infernos.length - 1; i >= 0; i--) {
+      const f = this.infernos[i], e = f.e;
+      f.t -= dt; f.tick -= dt;
+      // 敌人死了 / 被甩到身后 / 对象池里换成了新出生的怪：火就熄灭
+      if (!e.alive || e.removed || e.gen !== f.gen || f.t <= 0) { this.infernos.splice(i, 1); continue; }
+      if (Math.random() < 0.7) {
+        const a = Math.random() * Math.PI * 2, r = Math.random() * (e.radius + 0.4);
+        g.fx.sparks.spawn(e.pos.x + Math.cos(a) * r, e.pos.y + 0.2, e.pos.z + Math.sin(a) * r, 0, 2.5 + Math.random() * 2, 0, 0.45, 1.1, 0.2, 0xffd060, 0xff2a00, 0.9, 0, 1);
+      }
+      if (f.tick <= 0) {
+        f.tick += 1 / d.perSec;
+        g.damageEnemy(e, d.dmg, { source: 'dot', dotColor: 'burn' });
+      }
+    }
+  }
+
   /** 技能释放的画面冲击 */
   skillJuice(type) {
     const J = this.game.juice;
@@ -788,6 +815,7 @@ export class Player {
       case 'pounce': case 'dive': case 'hateStomp': J.fovKick(5); break;
       case 'stomp': case 'wave': J.aberr(0.8); J.fovKick(-3); break;
       case 'frenzy': J.flash(0xff3020, 0.25); J.aberr(0.8); break;
+      case 'inferno': J.flash(0xff6a1a, 0.2); J.fovKick(-3); break;
       case 'fortress': J.flash(0xffd060, 0.25); break;
       default: J.aberr(0.5); J.fovKick(-2);
     }
@@ -859,6 +887,28 @@ export class Player {
           this.model.mouth.getWorldPosition(this.mouth);
           g.fx.sparks.burst(this.mouth, { count: 14, speed: 16, life: 0.4, size: 0.6, color: 0xfff0d0, color2: 0xffc14a, dir: FWD, spread: 0.35 });
           g.hitstop(0.06);
+        }
+        break;
+
+      case 'inferno':
+        // 烈火燃烧：前方整条路上的敌人脚下都燃起烈火（伤害由 updateInfernos 每 0.5 秒结算）
+        if (!s.fired && k > 0.3) {
+          s.fired = true;
+          g.audio.play('fireball', { volume: 0.8, pitch: 0.7 });
+          g.audio.roar(0.8 + this.size.height * 0.15);
+          g.shake.add(0.2);
+          for (const e of g.enemies) {
+            if (!e.targetable || e.isProp) continue;
+            const dz = e.pos.z - this.pos.z;
+            if (dz < -4 || dz > d.range) continue;
+            const cur = this.infernos.find((f) => f.e === e);
+            if (cur) cur.t = d.duration;
+            else this.infernos.push({ e, gen: e.gen, t: d.duration, tick: 0 });
+            _v.set(e.pos.x, e.pos.y, e.pos.z);
+            g.fx.rings.ring(_v, { r0: 0.4, r1: e.radius + 1.6, life: 0.4, color: 0xff6a1a, opacity: 0.85 });
+          }
+          this.model.mouth.getWorldPosition(this.mouth);
+          g.fx.sparks.burst(this.mouth, { count: 18, speed: 14, life: 0.45, size: 0.8, color: 0xffd060, color2: 0xff3000, dir: FWD, spread: 0.4 });
         }
         break;
 

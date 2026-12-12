@@ -1,12 +1,12 @@
 // 菜单界面：标题 / 选择坐骑 / 关卡 / 升级 / 设置 / 帮助 / 暂停 / 结算 / 结局
-import { DINOS, RIDERS, LEVELS, BOSSES, DIFFICULTIES, DIFFICULTY_IDS, DINO_RANK, SKINS, GEM, GEM_COLORS, gemCount, gemBagTotal, gemColor, PETS, PET_RIDERS, PET_RULES, FEEDS, HABITATS, petById, gearList, skillList } from './data.js';
+import { DINOS, RIDERS, LEVELS, BOSSES, DIFFICULTIES, DIFFICULTY_IDS, DINO_RANK, SKINS, GEM, GEM_COLORS, gemCount, gemBagTotal, gemColor, CARD, CARD_PACKS, drawCard, cardHpBonus, PETS, PET_RIDERS, PET_RULES, FEEDS, HABITATS, petById, gearList, skillList } from './data.js';
 import { petDef, ownedPet, isAdult, isHungry, canUse, recentFeeds, adultPets, feedsLeft, buyPet, feedPet, buyHabitat, setHabitat, toggleSlot, buyGem } from './pets.js';
 import { save, persist, resetSave } from './save.js';
 import { SKILL_ICON, WEAPON_ICON } from './hud.js';
 import { formatTime } from './util.js';
 import { motion } from './motion.js';
 import { ART_STYLES } from './artstyle.js';
-import { KIND_ICON, TEAM_MAX, BOOST, emptyBoost, creatureInfo, mountPicker } from './arena.js';
+import { KIND_ICON, TEAM_MAX, BOOST, emptyBoost, creatureInfo, mountPicker, cardHp } from './arena.js';
 import { t, LANGS, getLang, setLang } from './i18n.js';
 import { meta, MISSIONS, ACHIEVEMENTS } from './meta.js';
 import { canFullscreen, isFullscreen, isStandalone, isIPhone, isInAppBrowser, toggleFullscreen } from './fullscreen.js';
@@ -14,7 +14,7 @@ import { canFullscreen, isFullscreen, isStandalone, isIPhone, isInAppBrowser, to
 /** 攻速：最多两位小数，去掉多余的 0（0.85 → 0.85，1.0 → 1） */
 export const fmtRate = (r) => String(+(+r).toFixed(2));
 
-const BIOME_EMOJI = { jungle: '🌴', desert: '🏜️', frost: '❄️', swamp: '🍄', volcano: '🌋', shadow: '🏰', hive: '🦗' };
+const BIOME_EMOJI = { jungle: '🌴', desert: '🏜️', frost: '❄️', swamp: '🍄', volcano: '🌋', shadow: '🏰', hive: '🦗', castle: '🗝️' };
 const BIOME_BG = {
   jungle: 'linear-gradient(160deg,#2f7a3a 0%,#1b4a2a 55%,#0d2416 100%)',
   desert: 'linear-gradient(160deg,#e0a64a 0%,#a8622a 55%,#4a2a14 100%)',
@@ -23,6 +23,7 @@ const BIOME_BG = {
   volcano: 'linear-gradient(160deg,#ff7a2a 0%,#8a1a14 55%,#240808 100%)',
   shadow: 'linear-gradient(160deg,#8a4ad0 0%,#3a1a6a 55%,#0e0620 100%)',
   hive: 'linear-gradient(160deg,#c0304a 0%,#5a1424 55%,#14040a 100%)',
+  castle: 'linear-gradient(160deg,#b08a5a 0%,#5a4636 55%,#1a1410 100%)',
 };
 const WEAPON_TRAITS = (w) => {
   const r = [];
@@ -185,6 +186,8 @@ export class UI {
         const bar = (k, v, max, txt) => `<div class="stat-row"><span class="k">${k}</span><span class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></span><span class="v">${txt}</span></div>`;
         const socketed = Array.isArray(save.dinoGems[d.id]) ? save.dinoGems[d.id] : [];
         const gemN = gemCount(socketed);
+        const cardN = save.cards[d.id] || 0, cardPlus = cardHpBonus(s.hp, cardN);
+        const hpTxt = s.hp + (gemN ? `<em class="gem-plus">+${gemN * GEM.hp}</em>` : '') + (cardPlus ? `<em class="card-plus">+${cardPlus}</em>` : '');
         const stone = (id, extra = '') => {
           const c = id ? gemColor(id) : null;
           return `<i class="gem-stone${c ? ' on' : ''}" ${c ? `style="--c:${c.hex}"` : ''} ${extra}></i>`;
@@ -196,13 +199,14 @@ export class UI {
           <span class="era power s${DINO_RANK[d.id].stars}">${'★'.repeat(DINO_RANK[d.id].stars)}</span>
           <p>${d.desc}</p>
           <div style="margin-top:12px">
-            ${bar(t('stat.hp'), s.hp + gemN * GEM.hp, 330, gemN ? `${s.hp}<em class="gem-plus">+${gemN * GEM.hp}</em>` : s.hp)}
+            ${bar(t('stat.hp'), s.hp + gemN * GEM.hp + cardPlus, 330, hpTxt)}
             ${bar(t('stat.atk'), s.atk + gemN * GEM.atk, 38, gemN ? `${s.atk}<em class="gem-plus">+${gemN * GEM.atk}</em>` : s.atk)}
             ${bar(t('stat.def'), s.def, 0.45, Math.round(s.def * 100) + '%')}
             ${bar(t('stat.speed'), s.speed, 17, s.speed)}
             ${bar(t('stat.atkRate'), s.atkRate, 1.8, fmtRate(s.atkRate))}
             ${bar(t('stat.reach'), s.reach, 3.2, s.reach.toFixed(1))}
           </div>
+          ${cardN ? `<div class="card-note">🃏 ${t('card.owned', { n: cardN, pct: Math.round(cardN * CARD.hp * 100), hp: cardPlus })}</div>` : ''}
           <div class="skill-box">
             <div class="t">${SKILL_ICON[d.skill.type]} ${t('select.skill', { name: d.skill.name })}<small>${t('select.cd', { n: d.skill.cd })}</small></div>
             <div class="d">${d.skill.desc}</div>
@@ -353,7 +357,7 @@ export class UI {
 
   // ------------------------------------------------------------------
   build_levels(data = {}) {
-    const pet = !!data.pet;   // 宠物出征：同样的 7 个地形，怪物是黑化生物，首领是骑着恐龙的黑心博士
+    const pet = !!data.pet;   // 宠物出征：同样的 8 个地形，怪物是黑化生物，首领是骑着恐龙的黑心博士
     const d = pet ? (petById(save.pets.active) || PETS[0]) : (DINOS.find((x) => x.id === save.dino) || DINOS[0]);
     const r = pet ? (PET_RIDERS.find((x) => x.id === save.pets.rider) || PET_RIDERS[0]) : (RIDERS.find((x) => x.id === save.rider) || RIDERS[0]);
     const cards = LEVELS.map((lv, i) => {
@@ -488,9 +492,20 @@ export class UI {
   }
 
   // ------------------------------------------------------------------
-  //  商城：宝石（进宝石袋，在选择坐骑界面镶嵌）+ 皮肤（只改外观）
+  //  商城：恐龙卡牌（每张耐打度 +4%）+ 宝石（进宝石袋，在选择坐骑界面镶嵌）+ 皮肤（只改外观）
   // ------------------------------------------------------------------
   build_shop() {
+    const thumbs = this.app.thumbs || { dino: {}, rider: {} };
+    let lastDraw = null;               // 刚抽到的卡（显示在卡牌区下面）
+    const stars = (id) => `<span class="stars s${DINO_RANK[id].stars}">${'★'.repeat(DINO_RANK[id].stars)}</span>`;
+    const cardCell = (id, n, fresh) => {
+      const d = DINOS.find((x) => x.id === id);
+      return `<div class="dcard ${n ? '' : 'none'} ${fresh ? 'fresh' : ''}">
+        <img src="${thumbs.dino[id] || ''}" alt="">
+        <b>${d.name}</b>${stars(id)}
+        ${n ? `<i class="cnt">×${n}</i>` : ''}
+      </div>`;
+    };
     const n = el(`
       <div>
         <div class="topbar">
@@ -507,7 +522,20 @@ export class UI {
       n.querySelector('.coin-pill span').textContent = save.coins;
       const placed = Object.values(save.dinoGems).reduce((a, b) => a + gemCount(b), 0);
       const bagN = gemBagTotal(save.gems);
+      const totalCards = Object.values(save.cards).reduce((a, b) => a + b, 0);
       list.innerHTML = `
+        <h3 class="mall-h">🃏 ${t('mall.cards')} <small>${t('mall.cardNote', { pct: Math.round(CARD.hp * 100) })}</small></h3>
+        <div class="mall-packs">${CARD_PACKS.map((pk) => `
+          <div class="card-pack">
+            <div class="ic">${pk.icon}</div>
+            <b>${t('card.pack.' + pk.id)}</b>
+            <small>${t('card.packDesc.' + pk.id)}</small>
+            <button class="btn small" data-card="${pk.id}" ${save.coins < pk.price ? 'disabled' : ''}><i class="coin-ico"></i> ${pk.price}</button>
+          </div>`).join('')}</div>
+        ${lastDraw ? `<div class="card-reveal"><span>${t('card.got')}</span>${lastDraw.map((id) => cardCell(id, save.cards[id], true)).join('')}</div>` : ''}
+        <details class="card-album" ${lastDraw ? 'open' : ''}><summary>${t('card.album', { n: totalCards })}</summary>
+          <div class="album-grid">${DINOS.map((d) => cardCell(d.id, save.cards[d.id] || 0, false)).join('')}</div>
+        </details>
         <h3 class="mall-h">💎 ${t('mall.gems')}</h3>
         <p class="mall-gem-note">${t('mall.gemDesc', { atk: GEM.atk, hp: GEM.hp, max: GEM.max })} ${t('mall.bag', { n: bagN, m: placed })}</p>
         ${GEM_COLORS.map((c) => `
@@ -530,6 +558,18 @@ export class UI {
         }).join('')}</div>
         <p class="mall-msg">${msg}</p>
         <p style="color:var(--muted);font-size:12.5px">${t('mall.hint')}</p>`;
+      list.querySelectorAll('[data-card]').forEach((b) => b.addEventListener('click', () => {
+        const pk = CARD_PACKS.find((x) => x.id === b.dataset.card);
+        if (save.coins < pk.price) { this.app.audio.play('error'); render(t('skin.need', { n: pk.price - save.coins })); return; }
+        save.coins -= pk.price;
+        lastDraw = pk.tiers.map((tier) => drawCard(tier));
+        for (const id of lastDraw) save.cards[id] = (save.cards[id] || 0) + 1;
+        persist();
+        this.app.audio.play('buy');
+        render(t('card.gotMsg', { names: lastDraw.map((id) => DINOS.find((x) => x.id === id).name).join(getLang() === 'zh-CN' ? '、' : ', '), pct: Math.round(CARD.hp * 100) }));
+        const rv = list.querySelector('.card-reveal');
+        if (rv) rv.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }));
       list.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
         const id = b.dataset.buy;
         const gemId = id.startsWith('gem:') ? id.slice(4) : '';
@@ -920,7 +960,7 @@ export class UI {
     };
     const effStats = (slot, info) => {
       const b = slot.boost;
-      const hp = info.hp + b.gem * GEM.hp + (b.power ? BOOST.powerHp : 0) + (b.black ? BOOST.blackHp : 0);
+      const hp = info.hp + b.gem * GEM.hp + (b.power ? BOOST.powerHp : 0) + (b.black ? BOOST.blackHp : 0) + cardHp(info);
       const atk = Math.round(info.atk + b.gem * GEM.atk);
       return `${t('stat.hp')} ${hp} · ${t('stat.atk')} ${atk}${info.dfn ? ` · ${t('stat.def')} ${Math.round(info.dfn * 100)}%` : ''} · ${t('stat.atkRate')} ${fmtRate(1 / info.atkCd)}${t('stat.perSec')}`;
     };

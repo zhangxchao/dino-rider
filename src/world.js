@@ -1839,6 +1839,18 @@ BIOMES.hive = {
   },
 };
 
+// ======================= 密室城堡（克隆暗影要塞：暖色火把光、灰石城墙、飘着火星） =======================
+BIOMES.castle = {
+  ...BIOMES.shadow,
+  sky: { top: 0x161220, horizon: 0x6a4436, bottom: 0x2e2224, sunColor: 0xffc890, sunDir: [0.3, 0.32, -0.82], sunSize: 0.13, sunI: 3.4, glow: 1.2, moon: 1, clouds: 0.3, cloudColor: 0x3a2a2e, stars: 1 },
+  fog: { near: 32, far: 210 },
+  light: { hemiSky: 0xd8b898, hemiGround: 0x2a2024, hemi: 1.45, sun: 0xffd8b0, sunI: 2.6, amb: 0x5a4a48, ambI: 0.45 },
+  weather(ctx) {
+    W.pollen(ctx, 220, [1.0, 0.55, 0.2]);
+    W.mist(ctx, 30, [0.45, 0.38, 0.34], 0.1);
+  },
+};
+
 // ======================= 草坪（宠物乐园用：克隆丛林，只留草，没有树 / 花 / 石头 / 池塘） =======================
 BIOMES.lawn = {
   ...BIOMES.jungle,

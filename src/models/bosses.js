@@ -1478,6 +1478,7 @@ function buildMantis(def) {
 //  8. 泰坦之王（宠物模式里守宝藏的巨兽，普通泰坦的两倍大）
 //  直立的岩石巨兽：炭黑色多面岩甲、肩背长满发光紫晶簇、红色独眼、银色利爪、
 //  一条长长的尖刺尾巴（尾巴下侧透出紫光）
+//  长胳膊、长爪子
 //  招式：claw 巨爪横扫 / tailSwipe 甩尾重击（整个身子转一圈，尾巴横扫一周）
 // ---------------------------------------------------------------------
 function buildTitanKing(def) {
@@ -1547,19 +1548,23 @@ function buildTitanKing(def) {
     cluster(torso, 0, y, -1.15 - Math.sin((i / 5) * PI) * 0.2, 3, s, -0.7, 0, 40 + i);
   }
 
-  // —— 胳膊：肌肉粗壮，手上三根银色弯爪 ——
+  // —— 胳膊：又粗又长，手上三根长长的银色弯爪 ——
   const arms = [];
   for (const sd of [1, -1]) {
     const sh = grp(torso, sd * 1.9, 2.75, 0.35);
-    add(sh, G.dode(), mRock, 0, -0.75, 0.1, 0.62, 0.95, 0.62);
-    const el = grp(sh, 0, -1.5, 0.15);
-    add(el, G.dode(), mRockD, 0, 0, 0, 0.45);
-    add(el, G.dode(), mRock, 0, -0.1, 0.55, 0.5, 0.48, 0.85);
-    const hand = grp(el, 0, -0.1, 1.2);
-    add(hand, G.dode(), mRock, 0, 0, 0, 0.45, 0.42, 0.5);
-    for (const x of [-0.25, 0, 0.25]) add(hand, G.cone(5), mClaw, x, -0.15, 0.3, 0.1, 0.75, 0.1, PI / 2 + 0.7, 0, 0);
+    add(sh, G.dode(), mRock, 0, -0.8, 0.1, 0.68, 1.05, 0.68);
+    add(sh, G.dode(), mRockL, sd * 0.3, -1.5, 0.1, 0.4, 0.5, 0.45);       // 上臂外侧一块浅色岩甲
+    add(sh, G.dode(), mRock, 0, -1.95, 0.12, 0.58, 0.95, 0.58);
+    const el = grp(sh, 0, -2.75, 0.15);
+    add(el, G.dode(), mRockD, 0, 0, 0, 0.52);
+    add(el, G.dode(), mRock, 0, -0.1, 0.7, 0.54, 0.52, 0.95);
+    add(el, G.dode(), mRockL, 0, -0.12, 1.6, 0.48, 0.46, 0.8);
+    add(el, G.dode(), mRock, 0, -0.12, 2.4, 0.44, 0.42, 0.7);
+    const hand = grp(el, 0, -0.12, 3.0);
+    add(hand, G.dode(), mRock, 0, 0, 0, 0.55, 0.48, 0.6);
+    for (const x of [-0.3, 0, 0.3]) add(hand, G.cone(5), mClaw, x, -0.3, 0.7, 0.17, 2.0, 0.17, PI / 2 + 0.6, 0, 0);
     // 前臂外侧的骨刺
-    for (let i = 0; i < 2; i++) add(el, G.cone(5), mClaw, sd * 0.4, 0.15, 0.2 + i * 0.45, 0.08, 0.45, 0.08, 0, 0, -sd * 1.2);
+    for (let i = 0; i < 4; i++) add(el, G.cone(5), mClaw, sd * 0.44, 0.15, 0.2 + i * 0.65, 0.08, 0.55, 0.08, 0, 0, -sd * 1.2);
     el.rotation.x = -0.9;
     sh.rotation.x = 0.35;
     arms.push({ sh, el, hand, sd });
@@ -1675,6 +1680,165 @@ function buildTitanKing(def) {
   return { root, rig, muzzle, update };
 }
 
+
+// ---------------------------------------------------------------------
+//  密室机甲（密室城堡首领）：两条液压腿的方形机甲，胸口一块橙色发光面板，
+//  右臂是带六根转管、有枪口的机枪，左臂是带电圈的大铁拳
+//  招式：gatling 机枪炮弹（右臂平举、枪管飞转）/ mechPunch 机械重拳（左拳后拉再轰出）/
+//        mechBolt 机械闪电（左臂高举、电圈发亮再往下一劈）
+// ---------------------------------------------------------------------
+function buildChamberMech(def) {
+  const mBody = mat(0x5a6070, { rough: 0.45, metal: 0.65 });
+  const mDark = mat(0x2a2e36, { rough: 0.55, metal: 0.6 });
+  const mTrim = mat(0xc89a3a, { rough: 0.35, metal: 0.8 });
+  const mGlow = mat(0xffa040, { emissive: 0xff8a20, ei: 2.2 });
+  const mEye = mat(0xff4a20, { emissive: 0xff3010, ei: 3.5 });
+  const mBolt = mat(0x9ad8ff, { emissive: 0x4aa8ff, ei: 2.4 });
+  const mRubber = mat(0x18181c, { rough: 0.9 });
+
+  const root = new THREE.Group();
+  const rig = grp(root);
+  const HIP = 2.5;
+  const hips = grp(rig, 0, HIP, 0);
+  add(hips, G.box(), mDark, 0, 0, 0, 1.8, 0.6, 1.2);
+
+  // —— 腿：粗大腿 + 液压小腿 + 大方脚 ——
+  const legs = [];
+  for (const sd of [1, -1]) {
+    const hip = grp(hips, sd * 0.85, -0.1, 0);
+    add(hip, G.sphere(8, 6), mDark, 0, 0, 0, 0.42);
+    add(hip, G.box(), mBody, 0, -0.6, 0, 0.62, 1.1, 0.7);
+    add(hip, G.box(), mTrim, sd * 0.33, -0.55, 0, 0.06, 0.8, 0.5);
+    const knee = grp(hip, 0, -1.2, 0.1);
+    add(knee, G.sphere(8, 6), mDark, 0, 0, 0, 0.36);
+    add(knee, G.box(), mBody, 0, -0.55, -0.05, 0.55, 1.05, 0.6);
+    add(knee, G.cyl(1, 8), mTrim, 0, -0.5, 0.36, 0.08, 0.9, 0.08);      // 液压杆
+    const foot = grp(knee, 0, -1.1, 0);
+    add(foot, G.box(), mDark, 0, -0.08, 0.2, 0.8, 0.3, 1.25);
+    add(foot, G.box(), mRubber, 0, -0.22, 0.2, 0.84, 0.08, 1.3);
+    legs.push({ hip, knee, foot, sd });
+  }
+
+  // —— 躯干：方形驾驶舱 + 橙色胸板 + 背后两根排气管 ——
+  const torso = grp(hips, 0, 0.35, 0);
+  add(torso, G.box(), mBody, 0, 1.05, 0, 2.5, 1.7, 1.7);
+  add(torso, G.box(), mDark, 0, 0.25, 0, 2.0, 0.4, 1.4);
+  add(torso, G.box(), mTrim, 0, 1.92, 0, 2.6, 0.12, 1.8);
+  const panel = add(torso, G.box(), mGlow, 0, 1.05, 0.86, 1.1, 0.7, 0.06);
+  for (const x of [-0.75, 0.75]) add(torso, G.box(), mDark, x, 1.05, 0.88, 0.3, 0.9, 0.05);
+  for (const x of [-0.6, 0.6]) {
+    add(torso, G.cyl(1, 8), mDark, x, 2.3, -0.65, 0.18, 1.1, 0.18);
+    add(torso, G.cyl(1, 8), mGlow, x, 2.86, -0.65, 0.12, 0.06, 0.12);
+  }
+  // 肩甲
+  for (const sd of [1, -1]) {
+    add(torso, G.box(), mBody, sd * 1.5, 1.75, 0, 0.75, 0.5, 1.1);
+    add(torso, G.box(), mTrim, sd * 1.5, 2.02, 0, 0.8, 0.08, 1.15);
+  }
+  // 头：小小的传感器头，一条红色眼缝
+  const head = grp(torso, 0, 2.0, 0.2);
+  add(head, G.box(), mDark, 0, 0.32, 0, 0.9, 0.6, 0.8);
+  add(head, G.box(), mEye, 0, 0.36, 0.41, 0.7, 0.12, 0.04);
+  add(head, G.cyl(1, 6), mTrim, 0.32, 0.8, -0.1, 0.03, 0.5, 0.03);
+
+  // —— 右臂（-X，机甲自己的右手）：上臂 + 机枪（六根转管，枪口发射炮弹）——
+  const shR = grp(torso, -1.6, 1.5, 0);
+  add(shR, G.sphere(8, 6), mDark, 0, 0, 0, 0.45);
+  add(shR, G.box(), mBody, 0, -0.65, 0, 0.55, 1.0, 0.6);
+  const elR = grp(shR, 0, -1.25, 0);
+  add(elR, G.cyl(1, 10), mDark, 0, 0, 0.5, 0.45, 1.3, 0.45, PI / 2, 0, 0);   // 枪身
+  add(elR, G.box(), mTrim, 0, 0.35, 0.3, 0.3, 0.2, 0.8);
+  const barrels = grp(elR, 0, 0, 1.15);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    add(barrels, G.cyl(1, 6), mDark, Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0.6, 0.08, 1.3, 0.08, PI / 2, 0, 0);
+  }
+  add(barrels, G.torus(0.2, 5, 12), mTrim, 0, 0, 1.1, 0.3, 0.3, 0.3);
+  const muzzle = grp(elR, 0, 0, 2.5);
+  const flash = add(muzzle, G.octa(), mGlow, 0, 0, 0, 0.001);
+
+  // —— 左臂（+X）：大铁拳 + 手腕上的电圈 ——
+  const shL = grp(torso, 1.6, 1.5, 0);
+  add(shL, G.sphere(8, 6), mDark, 0, 0, 0, 0.45);
+  add(shL, G.box(), mBody, 0, -0.65, 0, 0.55, 1.0, 0.6);
+  const elL = grp(shL, 0, -1.25, 0);
+  add(elL, G.box(), mBody, 0, 0, 0.45, 0.6, 0.6, 1.1);
+  const coil = grp(elL, 0, 0, 0.6);
+  for (let i = 0; i < 3; i++) add(coil, G.torus(0.18, 5, 14), mBolt, 0, 0, -0.25 + i * 0.25, 0.42, 0.42, 0.42);
+  const fist = grp(elL, 0, 0, 1.15);
+  add(fist, G.box(), mDark, 0, 0, 0.2, 0.85, 0.8, 0.75);
+  for (let i = 0; i < 4; i++) add(fist, G.box(), mTrim, -0.3 + i * 0.2, 0.25, 0.6, 0.14, 0.18, 0.12);
+  for (const sd of [1, -1]) add(fist, G.cone(5), mBolt, sd * 0.28, 0.45, 0.1, 0.08, 0.4, 0.08);
+
+  const P = { rx: -0.2, lx: -0.2, lz: 0, le: 0.5, re: 0.5, lean: 0, spin: 0, spinV: 0.5, coil: 1, flash: 0 };
+  function update(dt, s) {
+    dt = fin(dt, 0);
+    const t = fin(s.t, 0), mv = clamp(fin(s.move, 0), 0, 2);
+    const a = fin(s.attack, -1), hurt = clamp(fin(s.hurt, 0), 0, 1), dead = clamp(fin(s.dead, 0), 0, 1);
+    const w = windup(a), k = strike(a);
+    const pat = a >= 0 ? s.pattern : null;
+    // 走路：重重的一步一步
+    const ph = t * (2.4 + mv * 1.6);
+    const step = Math.sin(ph) * 0.4 * Math.min(1, mv);
+    for (const L of legs) {
+      const q = L.sd > 0 ? step : -step;
+      L.hip.rotation.x = q;
+      L.knee.rotation.x = Math.max(0, -q) * 0.8;
+      L.foot.rotation.x = -q * 0.3;
+    }
+    // 肩 rx/lx 把上臂往前抬，肘 re/le 把前臂（枪 / 拳，沿 +Z）往下压；两者相加 = 前臂的朝向（0 = 水平向前）
+    let rx = -0.2, lx = -0.2, lz = 0, re = 0.5, le = 0.5, lean = 0, spin = 0.5, coilK = 1, fl = 0;
+    switch (pat) {
+      case 'gatling': {
+        // 右臂把机枪端平，枪管越转越快，枪口一闪一闪
+        const q = Math.min(1, a * 4);
+        rx = -0.2 - 0.85 * q; re = 0.5 + 0.5 * q; spin = 4 + 26 * Math.min(1, a * 2.5); lean = -0.06 * q;
+        fl = a > 0.25 ? 0.5 + 0.5 * Math.sin(t * 60) : 0;
+        break;
+      }
+      case 'mechPunch':
+        // 左拳往后拉，再一拳直直轰出去
+        lx = -0.2 + 0.7 * w - 1.4 * k; le = 0.5 - 0.6 * w + 1.0 * k; lean = -0.1 * w + 0.25 * k;
+        coilK = 1 + 0.6 * w;
+        break;
+      case 'mechBolt':
+        // 左臂高举（拳头朝天），电圈发亮，然后往前一劈
+        lx = -0.2 - 2.4 * w - 1.0 * k; le = 0.5 + 0.5 * w + 0.7 * k; lz = 0.2 * w;
+        coilK = 1 + 1.4 * w + 0.6 * k; lean = -0.12 * w + 0.15 * k;
+        break;
+      case null: case undefined:
+        break;
+      default:
+        // 出场 / 换阶段：双臂往前高举，胸板亮起
+        rx = lx = -0.2 - 1.2 * (w + k); lean = -0.15 * (w + k); coilK = 1 + w + k;
+    }
+    P.rx = damp(P.rx, rx, 10, dt); P.lx = damp(P.lx, lx, 12, dt); P.lz = damp(P.lz, lz, 10, dt);
+    P.re = damp(P.re, re, 10, dt); P.le = damp(P.le, le, 12, dt); P.lean = damp(P.lean, lean, 8, dt);
+    P.spinV = damp(P.spinV, spin, 3, dt);
+    P.spin += dt * P.spinV;
+    P.coil = damp(P.coil, coilK, 10, dt);
+    P.flash = fl;
+    hips.position.y = HIP + Math.abs(Math.cos(ph)) * 0.08 * Math.min(1, mv) - dead * 1.4;
+    torso.rotation.x = P.lean - hurt * 0.15 + dead * 0.35;
+    torso.rotation.y = Math.sin(t * 0.7) * 0.05;
+    shR.rotation.x = P.rx + Math.sin(ph) * 0.12 * Math.min(1, mv) + dead * 0.6;
+    shL.rotation.x = P.lx - Math.sin(ph) * 0.12 * Math.min(1, mv) + dead * 0.6;
+    shL.rotation.z = P.lz;
+    elR.rotation.x = P.re;
+    elL.rotation.x = P.le;
+    barrels.rotation.z = P.spin;
+    coil.scale.setScalar(P.coil);
+    flash.scale.setScalar(Math.max(0.001, P.flash * 0.45));
+    head.rotation.y = Math.sin(t * 1.3) * 0.25;
+    panel.scale.set(1, 1 + 0.06 * Math.sin(t * 4), 1);
+    // 倒下：往前栽
+    rig.rotation.x = dead * 0.9;
+    rig.position.y = -dead * 0.4;
+  }
+
+  return { root, rig, muzzle, update };
+}
+
 // ---------------------------------------------------------------------
 //  导出
 // ---------------------------------------------------------------------
@@ -1687,6 +1851,7 @@ const BUILDERS = {
   overlord: buildOverlord,
   mantis: buildMantis,
   titanKing: buildTitanKing,
+  chamberMech: buildChamberMech,
 };
 
 export const BOSS_MODEL_TYPES = Object.keys(BUILDERS);

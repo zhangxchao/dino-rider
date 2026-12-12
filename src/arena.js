@@ -6,8 +6,9 @@
 //  · 普通恐龙 / 变异恐龙只有在「恐龙加强框」里打开了大招 / 远古觉醒，才能放出来
 // =====================================================================
 import * as THREE from 'three';
-import { DINOS, PETS, ENEMIES, BOSSES, TITANS, GEM, PET_RULES, DARK_TIERS } from './data.js';
-import { Hazards, startMove, runMove, BOSS_REST } from './arenaBoss.js';
+import { DINOS, PETS, ENEMIES, BOSSES, TITANS, GEM, PET_RULES, DARK_TIERS, cardHpBonus } from './data.js';
+import { cardCount } from './save.js';
+import { Hazards, startMove, runMove, BOSS_REST, moveDps } from './arenaBoss.js';
 import { createWorld, COLOSSEUM_R } from './world.js';
 import { createDinoModel } from './models/dinos.js';
 import { createEnemyModel, createBossModel } from './models/enemies.js';
@@ -20,7 +21,9 @@ import { updateBend } from './bend.js';
 // ---------------------------------------------------------------------
 //  名册
 // ---------------------------------------------------------------------
-export const BOSS_KEYS = ['spider', 'sandworm', 'frostGiant', 'hydra', 'magmaGolem', 'overlord', 'mantis', 'titanKing'];
+export const BOSS_KEYS = ['chamberMech', 'spider', 'sandworm', 'frostGiant', 'hydra', 'magmaGolem', 'overlord', 'mantis'];
+/** 泰坦之王归在「泰坦」一栏，但打起来还是首领（有自己的招式） */
+export const TITAN_BOSSES = ['titanKing'];
 /** 黑化小怪：宠物模式里出现的全部黑化怪（三档 + 捕蝇草） */
 export const DARK_KEYS = [...DARK_TIERS[1], ...DARK_TIERS[2], ...DARK_TIERS[3], 'darkFlytrap'];
 /** 普通小怪：跑道里的小兵（剧毒小蛛不会走路，只在蛛后的「蛛卵孵化」里出现） */
@@ -35,7 +38,7 @@ export const emptyBoost = () => ({ gem: 0, power: false, black: false, ult: fals
 export function creatureIds(kind) {
   if (kind === 'dino') return DINOS.map((d) => d.id);
   if (kind === 'pet') return PETS.map((d) => d.id);
-  if (kind === 'titan') return [...TITANS];
+  if (kind === 'titan') return [...TITANS, ...TITAN_BOSSES];
   if (kind === 'boss') return [...BOSS_KEYS];
   if (kind === 'minion') return [...MINION_KEYS];
   return [...DARK_KEYS];
@@ -49,11 +52,11 @@ export function creatureInfo(id) {
     const kind = PETS.includes(d) ? 'pet' : 'dino';
     return { id, kind, def: d, name: d.name, hp: s.hp, atk: s.atk, dfn: s.def, speed: s.speed, reach: s.reach, atkCd: 1 / s.atkRate, canBoost: true, skill: d.skill };
   }
-  if (BOSS_KEYS.includes(id)) {
+  if (BOSS_KEYS.includes(id) || TITAN_BOSSES.includes(id)) {
     const b = BOSSES[id];
-    // 泰坦之王：普通攻击就是它的巨爪（45，约 1.8 秒一下），甩尾按固定 5 秒一次
-    if (b.king) return { id, kind: 'boss', def: b, name: b.name, hp: b.hp, atk: b.dmg, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: b.clawCd, canBoost: false };
-    return { id, kind: 'boss', def: b, name: b.name, hp: b.hp, atk: b.dmg * 2, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: 1.5, canBoost: false };
+    // 泰坦之王：普通攻击就是它的巨爪（45，每秒 0.9 下），甩尾按固定 5 秒一次
+    if (b.king) return { id, kind: 'titan', boss: true, def: b, name: b.name, hp: b.hp, atk: b.dmg, dfn: 0, speed: b.speed, reach: b.radius + 2.6, atkCd: b.clawCd, canBoost: false };
+    return { id, kind: 'boss', boss: true, def: b, name: b.name, hp: b.hp, atk: b.dmg * 2, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: 1.5, canBoost: false };
   }
   const e = ENEMIES[id];
   if (e) {
@@ -64,6 +67,9 @@ export function creatureInfo(id) {
   }
   return null;
 }
+
+/** 恐龙卡牌给普通恐龙加的血（每张 +4%） */
+export const cardHp = (info) => (info.kind === 'dino' ? cardHpBonus(info.hp, cardCount(info.id)) : 0);
 
 /** 选战士的弹窗（选择界面和战斗中「更换」共用） */
 export function pickerHtml(title, kind, thumbs) {
@@ -219,10 +225,10 @@ class Fighter {
     const b = { ...emptyBoost(), ...(slot.boost || {}) };
     this.boost = info.canBoost ? b : { ...emptyBoost(), gem: Math.min(b.gem, BOOST.gemMax), power: b.power, black: b.black };
     this.name = info.name;
-    this.kind = info.kind;
+    this.kind = info.boss ? 'boss' : info.kind;   // 泰坦之王：名册里是泰坦，打起来按首领
     // 模型
     if (info.kind === 'dino' || info.kind === 'pet') this.model = createDinoModel(info.def);
-    else if (info.kind === 'boss') this.model = createBossModel(info.id, info.def);
+    else if (info.boss) this.model = createBossModel(info.id, info.def);
     else this.model = createEnemyModel(info.id, info.def);
     this.root = this.model.root;
     this.baseScale = this.root.scale.x || 1;
@@ -230,7 +236,7 @@ class Fighter {
     this.radius = Math.max(0.9, (this.model.size.radius || 1.2) * (info.kind === 'dino' || info.kind === 'pet' ? 0.8 : 1));
     // 数值（加强框）
     const gem = this.boost.gem;
-    this.maxHp = info.hp + gem * GEM.hp + (this.boost.power ? BOOST.powerHp : 0) + (this.boost.black ? BOOST.blackHp : 0);
+    this.maxHp = info.hp + gem * GEM.hp + (this.boost.power ? BOOST.powerHp : 0) + (this.boost.black ? BOOST.blackHp : 0) + cardHp(info);
     this.hp = this.maxHp;
     this.atk = info.atk + gem * GEM.atk;
     this.dfn = info.dfn;
@@ -251,6 +257,7 @@ class Fighter {
     this.stun = 0; this.hurtT = 0; this.flashT = 0;
     this.buffs = {};                 // frenzy / sprint / fortress
     this.dot = null;                 // { t, dps, kind }
+    this.inferno = null;             // 烈火燃烧：脚下的火 { t, tick, dmg, every, from }
     this.dotTick = 0.5;
     this.awakeT = 0; this.awakeWas = false; this.awakeWave = 0; this.awakeScale = 1;
     this.fever = 0;
@@ -331,6 +338,17 @@ class Fighter {
   }
 
   die() {
+    // 复活雕像：第一次倒下时原地拼回来，带一半血继续打（只复活一次）
+    const rv = this.info.def && this.info.def.revive;
+    if (rv && !this.revived && !this.dead) {
+      this.revived = true;
+      this.hp = Math.max(1, Math.round(this.maxHp * rv));
+      this.dot = null; this.inferno = null; this.stun = 1.2; this.atkT = -1;
+      this.arena.fx.pillar(this.pos, this.radius * 1.2, 8, 1, 0x7affff);
+      this.arena.fx.ring(this.pos, this.radius + 3, 0.6, 0x7affff);
+      this.arena.floatText(this, t('float.revive'), 'heal');
+      return;
+    }
     if (this.bm) this.endBossMove();
     this.hp = 0; this.dead = true; this.deadT = 0; this.sk = null; this.atkT = -1; this.guard = false; this.lift = 0;
     for (const s of this.arena.fighters) if (s.owner === this && !s.dead) s.die();
@@ -398,6 +416,24 @@ class Fighter {
         }
       }
       if (this.dot && this.dot.t <= 0) this.dot = null;
+    }
+    // 烈火燃烧：脚下的火每 0.5 秒烧一下，固定伤害（不吃减伤），和中毒 / 灼烧分开算
+    if (this.inferno) {
+      const f = this.inferno;
+      f.t -= dt; f.tick -= dt;
+      if (f.t <= 0) this.inferno = null;
+      else {
+        if (Math.random() < 0.6) A.fx.burst({ x: this.pos.x + (Math.random() - 0.5) * this.radius * 1.6, y: 0.3, z: this.pos.z + (Math.random() - 0.5) * this.radius * 1.6 }, { n: 1, speed: 1, up: 4, life: 0.6, color: Math.random() < 0.5 ? 0xff6a1a : 0xffc040 });
+        if (f.tick <= 0) {
+          f.tick += f.every;
+          if (!this.guard && !this.hidden && !(this.sk && this.sk.type === 'hateStomp')) {
+            this.hp -= f.dmg;
+            this.hurtT = 1;
+            A.floatDmg(this, f.dmg, f.from ? f.from.team : 'A', false, 'burn');
+            if (this.hp <= 0 && !this.lastStand(false)) { this.die(f.from); return; }
+          }
+        }
+      }
     }
     // 觉醒
     if (this.awakeT > 0) {
@@ -525,6 +561,7 @@ class Fighter {
       const ty = sk.type;
       let ok = false;
       if (['roar', 'stomp', 'spin', 'spikes'].includes(ty)) ok = d < (sk.radius || 9) * S * 0.9;
+      else if (ty === 'inferno') ok = d < (sk.radius || 14) * S * 1.4;
       else if (['pounce', 'dive', 'charge'].includes(ty)) ok = d > 5 && d < (sk.dist || 20) * S;
       else if (['venom', 'sonic', 'wave'].includes(ty)) ok = d > 3 && d < (sk.range || 22) * S;
       else if (ty === 'hateStomp') ok = d < (sk.radius || 7) * S + 1;
@@ -651,6 +688,18 @@ class Fighter {
         const r = (sk.radius || 12) * S;
         A.fx.ring(this.pos, r, 0.7, 0xffd060); A.fx.ring(this.pos, r * 0.6, 0.5, 0xffffff);
         A.aoe(this, this.pos, r, pw, { stun: (sk.stun || 2) * 0.7, knock: 7, big: true }, null);
+        break;
+      }
+      case 'inferno': {
+        // 烈火燃烧：范围里每个敌人脚下都燃起烈火（15 一下，每秒 2 下，5 秒）
+        const r = (sk.radius || 14) * S * 1.6;
+        A.fx.ring(this.pos, r, 0.6, 0xff6a1a);
+        for (const f of foes) {
+          if (f.dead || f.hidden || f.pos.distanceTo(this.pos) - f.radius > r) continue;
+          f.inferno = { t: sk.duration || 5, tick: 0, dmg: sk.dmg || 15, every: 1 / (sk.perSec || 2), from: this };
+          A.fx.ring(f.pos, f.radius + 1.6, 0.5, 0xffc040);
+          A.fx.burst(f.pos, { n: 14, speed: 4, up: 5, life: 0.7, color: 0xff6a1a });
+        }
         break;
       }
       case 'stomp':
@@ -847,8 +896,19 @@ export class Arena {
   cardInner(f) {
     const rate = (1 / f.atkCd0).toFixed(2).replace(/\.?0+$/, '');
     return `<div class="nm">${f.controlled ? '🎮 ' : ''}${f.name}<span class="rt">⚔️ ${t('stat.atkRate')} ${rate}${t('stat.perSec')}</span></div>
+        ${f.kind === 'boss' ? this.movesHtml(f.info.def) : ''}
         <div class="hp"><i></i></div>
         ${f.canAwaken || f.canUlt ? '<div class="fv"><i></i></div>' : ''}`;
+  }
+
+  /** 首领卡片：每一招每秒能打出的伤害（召唤类招式显示「召唤」） */
+  movesHtml(def) {
+    const list = (def.patterns || []).map((name) => {
+      const n = moveDps(def, name);
+      const label = (def.skills && def.skills[name]) || name;
+      return `<span>${label} <b>${n == null ? t('arena.moveSummon') : t('arena.movePerSec', { n })}</b></span>`;
+    });
+    return list.length ? `<div class="mv">${list.join('')}</div>` : '';
   }
 
   bindCard(c) { this.elCards[c.dataset.f] = { hp: c.querySelector('.hp i'), fv: c.querySelector('.fv i'), root: c }; }

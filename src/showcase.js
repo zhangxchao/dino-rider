@@ -127,7 +127,7 @@ export class Showcase {
     const gy = this.world.heightAt(p.x, p.z);
     if (!a.init) {
       a.init = true; a.yaw = root.rotation.y;
-      if (type === 'roar') this.app.audio.roar(this.def.scale);
+      if (type === 'roar' || type === 'inferno') this.app.audio.roar(this.def.scale);
     }
     if (type === 'pounce' || type === 'hateStomp') {
       const j = Math.min(1, Math.max(0, (k - 0.15) / 0.55));
@@ -139,6 +139,14 @@ export class Showcase {
       root.rotation.y = a.yaw + (e * e * (3 - 2 * e)) * Math.PI * 4;
       if (a.ringN === undefined) a.ringN = 0;
       if (k > 0.25 + a.ringN * 0.2 && a.ringN < 3) { a.ringN++; this.ring(p.x, 0, p.z, col, 8, 0.6); }
+    } else if (type === 'inferno') {
+      // 烈火燃烧：身前一团团火圈接连烧起来
+      if (a.ringN === undefined) a.ringN = 0;
+      if (k > 0.15 + a.ringN * 0.12 && a.ringN < 5) {
+        const d = 3 + a.ringN * 2.2;
+        this.ring(p.x + Math.sin(a.yaw) * d, 0, p.z + Math.cos(a.yaw) * d, 0xff6a1a, 3.2, 0.9);
+        a.ringN++;
+      }
     } else if (type === 'roar') {
       if (a.ringN === undefined) a.ringN = 0;
       if (k > 0.2 + a.ringN * 0.18 && a.ringN < 3) { a.ringN++; this.ring(p.x, 0, p.z, col, 12, 0.9); }

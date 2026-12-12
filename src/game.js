@@ -11,7 +11,7 @@ import { Tutorial } from './tutorial.js';
 import { meta } from './meta.js';
 import { Hud } from './hud.js';
 import { input } from './input.js';
-import { save, persist, spendDinoGems, spendPetGear } from './save.js';
+import { save, persist, spendDinoGems, spendPetGear, cardCount } from './save.js';
 import { clamp, damp, rand, randInt, pick, shuffle, lerp, easeInOut, uploadRange, setCount, RIM } from './util.js';
 import { t } from './i18n.js';
 import { Hazards } from './hazards.js';
@@ -35,10 +35,10 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _one = new THREE.Vector3(1, 1, 1);
 
-const DUST = { jungle: 0x8f8a5a, desert: 0xe0c890, frost: 0xeef4ff, swamp: 0x6a7050, volcano: 0x4a403c, shadow: 0x6a5a7a, hive: 0x6a3a34 };
-const ROCK = { jungle: 0x7a7a66, desert: 0xc0864a, frost: 0xb8c8d8, swamp: 0x5a6048, volcano: 0x3a3030, shadow: 0x4a4058, hive: 0x4a2a2a };
+const DUST = { jungle: 0x8f8a5a, desert: 0xe0c890, frost: 0xeef4ff, swamp: 0x6a7050, volcano: 0x4a403c, shadow: 0x6a5a7a, hive: 0x6a3a34, castle: 0x7a7068 };
+const ROCK = { jungle: 0x7a7a66, desert: 0xc0864a, frost: 0xb8c8d8, swamp: 0x5a6048, volcano: 0x3a3030, shadow: 0x4a4058, hive: 0x4a2a2a, castle: 0x5a5450 };
 const ENDLESS_POOL = ['slime', 'goblin', 'bat', 'skeleton', 'wolf', 'scorpion', 'archer', 'mushroom', 'imp', 'wisp', 'yeti', 'mage', 'golem', 'darkKnight'];
-const BIOMES = ['jungle', 'desert', 'frost', 'swamp', 'volcano', 'shadow', 'hive'];
+const BIOMES = ['jungle', 'desert', 'frost', 'swamp', 'volcano', 'shadow', 'hive', 'castle'];
 const SPAWN_AHEAD = 115;
 const ENDLESS_BOSS_EVERY = 1400;
 const COMBO_TIERS = [10, 25, 50, 100];
@@ -333,7 +333,7 @@ export class Game {
       this.rider = RIDERS.find((r) => r.id === opts.riderId) || RIDERS[0];
     }
     this.stats = { kills: 0, spawned: 0, coins: 0, dmgDealt: 0, dmgTaken: 0, maxCombo: 0, score: 0, skills: 0, bosses: 0, gates: 0 };
-    this.player = new Player(this, this.dino, this.rider, computeStats(this.dino, this.rider, NO_UPGRADES, save.dinoGems && save.dinoGems[this.dino.id]));
+    this.player = new Player(this, this.dino, this.rider, computeStats(this.dino, this.rider, NO_UPGRADES, save.dinoGems && save.dinoGems[this.dino.id], this.petMode ? 0 : cardCount(this.dino.id)));
     this.hazards = new Hazards(this);
     this.player.pos.set(0, this.heightAt(0, 0), 0);
 
@@ -494,7 +494,8 @@ export class Game {
     const p = ev.p;
     const pool = this.poolAt(ev.z);
     const type = this.pickWeighted(pool);
-    const lvl = this.endless ? Math.min(6, ev.z / 500) : this.levelIdx;
+    // 密室城堡排在最前面（最简单），其余关卡沿用原来的序号算怪物数量
+    const lvl = this.endless ? Math.min(6, ev.z / 500) : Math.max(0, this.levelIdx - 1);
     let n = Math.round(5 + p * 6 + lvl * 0.6 + rand(0, 2));
     const big = ENEMIES[type].radius > 1.3;
     const ranged = !!ENEMIES[type].ranged;
@@ -1021,7 +1022,11 @@ export class Game {
     if (!isDot && this.player.buffs.frenzy > 0 && o.source === 'melee') this.player.heal(d * (this.dino.skill.lifesteal || 0.2));
     if (e.isBoss) e.checkPhase();
     if (e.treasure && !isDot && Math.random() < 0.45) this.spawnPickup('coin', e.pos, 1);
-    if (e.hp <= 0) this.killEnemy(e);
+    if (e.hp <= 0) {
+      // 复活雕像：第一次被打倒会碎在地上再拼回来（击杀奖励只在第二次倒下时给）
+      if (e.def.revive && !e.revived && !e.isBoss && !e.isProp) e.startRevive();
+      else this.killEnemy(e);
+    }
     return d;
   }
 

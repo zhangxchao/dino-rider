@@ -119,6 +119,7 @@ const GRADES = {
   volcano: { sat: 1.1,  con: 1.1,  gain: 0xfff0e4, lift: 0x0c0402, rays: 0.6 },
   shadow:  { sat: 1.08, con: 1.08, gain: 0xf6f0ff, lift: 0x06040e, rays: 0.5 },
   hive:    { sat: 1.1,  con: 1.1,  gain: 0xfff4f0, lift: 0x0a0204, rays: 0.5 },
+  castle:  { sat: 1.06, con: 1.08, gain: 0xfff2e4, lift: 0x080404, rays: 0.6 },
   menu:    { sat: 1.08, con: 1.05, gain: 0xfff8f0, lift: 0x020406, rays: 0.8 },
 };
 

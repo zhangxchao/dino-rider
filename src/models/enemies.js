@@ -1673,6 +1673,121 @@ function buildDarkCroc(c) {
   };
 }
 
+
+// ---------------- 复活雕像（密室城堡）：石头骑士雕像，持剑举盾，裂缝和眼睛透出青光 ----------------
+function buildReviveStatue(c) {
+  const stone = mat(c.color, { roughness: 1 }), stoneD = mat(shade(c.color, 0.72), { roughness: 1 });
+  const rune = glowMat(0x5af0ff, 2.2), eyeM = glowMat(0x7affff, 3);
+
+  const hips = grp(c.base, 0, 0.95, 0);
+  add(hips, G.box(0.62, 0.3, 0.38), stoneD, 0, 0, 0);
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const L = grp(hips, side * 0.2, -0.1, 0);
+    add(L, G.box(0.22, 0.5, 0.24), stone, 0, -0.25, 0);
+    add(L, G.box(0.2, 0.38, 0.22), stoneD, 0, -0.65, 0.02);
+    add(L, G.box(0.24, 0.1, 0.34), stone, 0, -0.85, 0.06);
+    legs.push(L);
+  }
+  const torso = grp(hips, 0, 0.15, 0);
+  add(torso, G.box(0.72, 0.62, 0.42), stone, 0, 0.32, 0);
+  add(torso, G.box(0.6, 0.22, 0.46), stoneD, 0, 0.72, 0);
+  // 胸口的裂缝透出青光
+  add(torso, G.box(0.05, 0.38, 0.03), rune, 0.08, 0.32, 0.22).rotation.z = 0.35;
+  add(torso, G.box(0.04, 0.22, 0.03), rune, -0.12, 0.42, 0.22).rotation.z = -0.5;
+  const head = grp(torso, 0, 0.95, 0.02);
+  add(head, G.box(0.36, 0.38, 0.38), stone, 0, 0.12, 0);
+  add(head, G.box(0.4, 0.08, 0.42), stoneD, 0, 0.32, 0);           // 头盔沿
+  add(head, G.box(0.06, 0.24, 0.32), stoneD, 0, 0.42, -0.02);        // 头盔冠
+  add(head, G.box(0.26, 0.05, 0.04), eyeM, 0, 0.13, 0.2);            // 面甲缝里的眼光
+  for (const side of [-1, 1]) add(torso, G.dodec(0.2), stoneD, side * 0.46, 0.68, 0).scale.set(1.1, 0.8, 1);
+
+  const armR = grp(torso, 0.46, 0.6, 0), armL = grp(torso, -0.46, 0.6, 0);
+  for (const A of [armR, armL]) {
+    add(A, G.box(0.18, 0.46, 0.2), stone, 0, -0.23, 0);
+    add(A, G.box(0.16, 0.36, 0.18), stoneD, 0, -0.6, 0.04);
+  }
+  const sword = grp(armR, 0, -0.78, 0.08);
+  add(sword, G.box(0.08, 0.22, 0.08), stoneD, 0, 0, 0);
+  add(sword, G.box(0.36, 0.06, 0.1), stoneD, 0, 0.12, 0);
+  add(sword, G.box(0.1, 1.0, 0.04), stone, 0, 0.66, 0);
+  add(sword, G.box(0.03, 0.9, 0.05), rune, 0, 0.66, 0);
+  sword.rotation.x = PI / 2;
+  const shield = add(armL, G.box(0.08, 0.62, 0.48), stoneD, -0.1, -0.5, 0.12);
+  add(armL, G.oct(0.1), rune, -0.15, -0.5, 0.12);
+  void shield;
+
+  return {
+    designR: 1.0, muzzle: head,
+    anim(t, mv, a) {
+      const m = Math.min(mv, 1.3), p = t * (4 + 4 * m);
+      // 石头走路一顿一顿的
+      const sw = Math.sin(p) * 0.45 * m;
+      legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
+      hips.position.y = 0.95 + Math.abs(Math.cos(p)) * 0.05 * m;
+      const w = windup(a), s = strike(a), act = Math.max(w, s);
+      armR.rotation.x = -0.3 * (1 - act) - 2.6 * w + 0.5 * s - sw * 0.4 * (1 - act);
+      armL.rotation.x = -0.9 + sw * 0.3 * (1 - act);
+      torso.rotation.set(0.05 - 0.15 * w + 0.3 * s, -0.25 * w + 0.3 * s, 0);
+    },
+  };
+}
+
+// ---------------- 密室小鬼：驼背的小地精，大耳朵、发光大眼睛，手里提着一盏小灯笼 ----------------
+function buildChamberImp(c) {
+  const skin = mat(c.color), dark = mat(shade(c.color, 0.5)), cloth = mat(0x3a2a24);
+  const eyeM = glowMat(0xffe04a, 2.6), lampM = glowMat(0xffa030, 2.8), iron = mat(0x3a3a40, { metalness: 0.5, roughness: 0.5 });
+
+  const hips = grp(c.base, 0, 0.42, 0);
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const L = grp(hips, side * 0.11, 0, 0);
+    add(L, G.box(0.1, 0.34, 0.12), dark, 0, -0.18, 0);
+    add(L, G.box(0.13, 0.07, 0.22), dark, 0, -0.38, 0.05);
+    legs.push(L);
+  }
+  const torso = grp(hips, 0, 0.04, 0);
+  add(torso, G.sph(0.24, 8, 6), cloth, 0, 0.18, -0.02).scale.set(1, 1.05, 0.95);
+  add(torso, G.sph(0.16, 8, 6), cloth, 0, 0.34, -0.12);              // 驼背
+  const head = grp(torso, 0, 0.46, 0.1);
+  add(head, G.sph(0.22, 9, 7), skin, 0, 0, 0).scale.set(1.15, 0.95, 1);
+  add(head, G.cone(0.06, 0.18, 4), skin, 0, -0.04, 0.24).rotation.x = PI / 2;  // 尖鼻子
+  for (const side of [-1, 1]) {
+    const ear = add(head, G.cone(0.1, 0.42, 4), skin, side * 0.3, 0.06, -0.02);
+    ear.rotation.z = -side * (PI / 2 - 0.35);
+    add(head, G.sph(0.065, 6, 4), eyeM, side * 0.1, 0.05, 0.17);
+  }
+  add(head, G.cone(0.14, 0.26, 5), cloth, 0, 0.24, -0.04).rotation.x = -0.4;  // 小尖帽
+  const armL = grp(torso, -0.24, 0.28, 0), armR = grp(torso, 0.24, 0.28, 0);
+  for (const A of [armL, armR]) {
+    add(A, G.box(0.08, 0.3, 0.08), skin, 0, -0.15, 0);
+    add(A, G.sph(0.06, 6, 4), skin, 0, -0.32, 0);
+  }
+  for (let i = 0; i < 3; i++) add(armR, G.cone(0.02, 0.1, 3), dark, (i - 1) * 0.03, -0.38, 0.03).rotation.x = PI;  // 小爪子
+  const lamp = grp(armL, 0, -0.38, 0.02);
+  add(lamp, G.box(0.02, 0.12, 0.02), iron, 0, -0.04, 0);
+  add(lamp, G.box(0.16, 0.04, 0.16), iron, 0, -0.1, 0);
+  const flame = add(lamp, G.ico(0.07, 0), lampM, 0, -0.18, 0);
+  add(lamp, G.box(0.16, 0.04, 0.16), iron, 0, -0.27, 0);
+
+  return {
+    designR: 0.6, muzzle: lamp,
+    anim(t, mv, a) {
+      const m = Math.min(mv, 1.5), p = t * (9 + 6 * m);
+      legs[0].rotation.x = Math.sin(p) * 0.7 * m;
+      legs[1].rotation.x = -Math.sin(p) * 0.7 * m;
+      hips.position.y = 0.42 + Math.abs(Math.sin(p)) * 0.08 * m;
+      const w = windup(a), s = strike(a), act = Math.max(w, s);
+      armR.rotation.x = -Math.sin(p) * 0.5 * m * (1 - act) - 2.4 * w + 0.6 * s;
+      armL.rotation.x = -0.5 + Math.sin(p) * 0.3 * m;
+      lamp.rotation.x = 0.5 - Math.sin(p) * 0.3 * m;
+      torso.rotation.set(0.35 + 0.1 * m - 0.2 * w + 0.35 * s, Math.sin(t * 2) * 0.1, 0);
+      head.rotation.set(-0.2, Math.sin(t * 3.1) * 0.35, 0);
+      flame.scale.setScalar(1 + 0.2 * Math.sin(t * 17));
+    },
+  };
+}
+
 const BUILDERS = {
   slime: buildSlime,
   goblin: buildGoblin,
@@ -1706,6 +1821,8 @@ const BUILDERS = {
   darkLizard: buildDarkLizard,
   darkFlytrap: buildDarkFlytrap,
   darkCroc: buildDarkCroc,
+  reviveStatue: buildReviveStatue,
+  chamberImp: buildChamberImp,
 };
 
 export const ENEMY_MODEL_TYPES = Object.keys(BUILDERS);

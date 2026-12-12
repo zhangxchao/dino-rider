@@ -647,6 +647,29 @@ kbd { display: inline-block; min-width: 30px; padding: 4px 9px; border-radius: 7
 .mall-gem-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 8px; }
 .up-row .ico .gem-stone { vertical-align: middle; }
 .gem-plus { font-style: normal; color: #8fdcff; font-size: 11px; margin-left: 2px; }
+.card-plus { font-style: normal; color: #ffcf6a; font-size: 11px; margin-left: 2px; }
+.card-note { margin-top: 8px; font-size: 12.5px; color: #ffd98a; }
+/* 商城：恐龙卡牌 */
+.mall-packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 10px; }
+.card-pack { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px; border-radius: 12px; text-align: center;
+  background: linear-gradient(160deg, rgba(255,214,106,.16), rgba(120,80,255,.12)); border: 1px solid rgba(255,214,106,.35); }
+.card-pack .ic { font-size: 28px; line-height: 1; }
+.card-pack b { font-size: 14px; }
+.card-pack small { color: var(--muted); font-size: 11.5px; min-height: 2.4em; }
+.card-reveal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; padding: 8px; border-radius: 12px; background: rgba(255,214,106,.1); }
+.card-reveal > span { font-weight: 800; color: #ffd98a; }
+.card-album { margin: 4px 0 14px; }
+.card-album summary { cursor: pointer; font-weight: 700; color: #ffd98a; margin-bottom: 6px; }
+.album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.dcard { position: relative; display: flex; flex-direction: column; align-items: center; width: 92px; padding: 6px 4px; border-radius: 10px;
+  background: linear-gradient(170deg, #2a2440, #17131f); border: 2px solid #ffcf6a; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.dcard img { width: 70px; height: 70px; object-fit: contain; }
+.dcard b { font-size: 11.5px; text-align: center; line-height: 1.2; }
+.dcard .stars { font-size: 10px; color: #ffd84a; letter-spacing: -1px; }
+.dcard .cnt { position: absolute; top: 3px; right: 5px; font-style: normal; font-weight: 800; font-size: 12px; color: #ffd98a; }
+.dcard.none { opacity: .35; filter: grayscale(1); border-color: #555; }
+.dcard.fresh { animation: card-pop .5s ease-out both; }
+@keyframes card-pop { 0% { transform: scale(.3) rotateY(180deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .stat-row .v { width: auto; min-width: 42px; }
 /* 商城 */
 .mall .mall-h { margin: 6px 0 2px; font-size: 16px; }
@@ -801,6 +824,8 @@ body.arena-on #touch .tpause { display: none; }
 .ar-stopped { margin-top: 6px; padding: 4px 12px; border-radius: 99px; background: rgba(0,0,0,.6); font-weight: 800; font-size: 13px; text-shadow: 0 1px 2px #000; }
 .ar-stopped.hidden { display: none; }
 .ar-card .rt { float: right; margin-left: 8px; font-size: 11px; font-weight: 700; opacity: .8; }
+.ar-card .mv { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; font-size: 10.5px; line-height: 1.3; opacity: .9; }
+.ar-card .mv b { color: #ffb86a; }
 #arena-hud.changing .ar-card { pointer-events: auto; cursor: pointer; box-shadow: 0 0 0 2px rgba(255,215,102,.9), 0 0 12px rgba(255,215,102,.6); animation: pulse .7s infinite alternate; }
 #arena-hud .ar-pick { pointer-events: auto; z-index: 6; }
 .ar-ctl .btn.ghost { background: rgba(10,12,20,.72); }

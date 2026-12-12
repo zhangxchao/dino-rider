@@ -898,6 +898,66 @@ const TB = {
   };
 }
 
+// ============================== 密室城堡（克隆暗影要塞：灰色石板路、橙色火光符文、红色旗帜） ==============================
+{
+  TB.castle = {
+    ...TB.shadow,
+    ground: (n) => {
+      const A = col(0x4a4440), B = col(0x5a524a), R = col(0x36302c), MOSS = col(0x4a5038), D = col(0x2e2a28);
+      return (c, x, yr, z, ny, rnd, ax) => {
+        if (ax <= FLAT + 0.01) c.copy(D);
+        else if (ny < 0.72) c.copy(R).lerp(A, rnd * 0.5);
+        else c.copy(A).lerp(B, fbm(n, x * 0.06, z * 0.06, 2) * 0.5 + 0.5).lerp(MOSS, rnd * 0.25);
+        c.multiplyScalar(0.9 + rnd * 0.16);
+      };
+    },
+    road(ctx, gb, gl, z0, z1) {
+      // 大块灰石板 + 两侧橙色火光线 + 每 12 米一块方形机关压板
+      const tiles = [col(0x5a544e), col(0x645d56), col(0x4e4844), col(0x6a625a)];
+      const sz = 3, gap = 0.12;
+      for (let z = z0; z < z1 - 1e-6; z += sz) {
+        const zb = Math.min(z1, z + sz);
+        for (let x = -ROAD_HALF; x < ROAD_HALF - 1e-6; x += sz) {
+          const xb = Math.min(ROAD_HALF, x + sz);
+          const h = hash3(Math.round(x * 10), Math.round(z * 10), 5, ctx.seed);
+          _c2.copy(tiles[Math.floor(h * 4) % 4]).multiplyScalar(0.88 + hash3(Math.round(x * 10), Math.round(z * 10), 6, ctx.seed) * 0.22);
+          const za = z + gap, zz = zb - gap;
+          gb.quad(x + gap, xb - gap, za, zz, ctx.base(za) + 0.04, ctx.base(zz) + 0.04, _c2);
+        }
+      }
+      const yF = (x, z) => ctx.base(z) + 0.08;
+      for (const sg of [-1, 1]) {
+        for (let z = z0; z < z1 - 1e-6; z += 4) gl.ribbon(sg * 8.4, z, sg * 8.4, Math.min(z1, z + 4), 0.07, yF, 2.2, 0.9, 0.25);
+      }
+      const k0 = Math.ceil((z0 - 6) / 12), k1 = Math.floor((z1 - 6 - 1e-6) / 12);
+      for (let k = k0; k <= k1; k++) {
+        const cz = k * 12 + 6, r = 1.2;
+        const pts = [[-r, cz - r], [r, cz - r], [r, cz + r], [-r, cz + r], [-r, cz - r]];
+        for (let i = 0; i < 4; i++) gl.ribbon(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 0.06, yF, 2.2, 0.9, 0.25);
+      }
+    },
+    decos(ctx) {
+      const m = ctx.decoMat;
+      const fireMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.3, metalness: 0.1, emissive: 0xff7a1a, emissiveIntensity: 1.5 });
+      ctx.extraMats.push(fireMat);
+      ctx.pulse.push({ mat: fireMat, base: 1.5, amp: 0.5, speed: 3.1 });
+      const banner = bannerMaterial(ctx, 0x8a1a1a);
+      ctx.extraMats.push(banner);
+      return [
+        { d: new Deco(ctx, 'pillars', geoPillar(false, 3), m, 3, 3), place: (P) => P.band(5, 11.8, 40, { s: [0.9, 1.25], sink: 0.2, bias: 1.2, minGap: 6 }) },
+        { d: new Deco(ctx, 'pillarsBroken', geoPillar(true, 4), m, 3, 4), place: (P) => P.band(3, 11.5, 45, { s: [0.9, 1.3], sink: 0.2, bias: 1.2 }) },
+        { d: new Deco(ctx, 'embers', geoShardCluster(523, 0xff8a3a), fireMat, 3, 6), place: (P) => P.band(5, 11, 50, { s: [0.5, 1.1], sink: 0.15, bias: 1.3 }) },
+        { d: new Deco(ctx, 'walls', geoWall(57), m, 2, 3), place: (P) => P.band(5, 18, 60, { s: [1.0, 1.3], sink: 0.3 }).map((it) => ({ ...it, ry: Math.PI / 2 + (it.b - 1) * 0.4 })) },
+        { d: new Deco(ctx, 'spires', geoSpire(73), m, 0, 4, { split: 0 }), place: (P) => P.band(4, 55, 125, { s: [1, 1], sx: 4, sy: 20, sz: 4, sink: 1 }).map((it) => ({ ...it, sy: 18 + it.b * 22 })) },
+        { d: new Deco(ctx, 'grass', geoGrass(0x4a5038, 0x5a6044), m, 0, 40, { split: 0 }), place: (P) => P.band(30, 10.2, 40, { s: [0.8, 1.3], bias: 1.5 }) },
+        { d: new Deco(ctx, 'bannerPoles', geoBannerPole(), m, 6, 0, { split: 99 }), place: (P) => P.lattice(PROP_STEP, 12, 11) },
+        { d: new Deco(ctx, 'banners', G.bannerCloth(), banner, 0, 6, { split: 0, receive: false }), place: (P) => P.lattice(PROP_STEP, 12, 11, { yOff: 5.95 }) },
+        { d: new Deco(ctx, 'crystalLamps', G.crystalLamp(), ctx.glowMat, 0, 6, { split: 0 }), place: (P) => P.lattice(PROP_STEP, 12, 11) },
+      ];
+    },
+  };
+}
+
 // ---------------------------------------------------------------------
 //  入口
 // ---------------------------------------------------------------------

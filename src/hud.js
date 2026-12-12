@@ -7,7 +7,7 @@ import { bendVec } from './bend.js';
 
 export const SKILL_ICON = {
   roar: '🗯️', charge: '🐂', pounce: '🐾', hateStomp: '🦶', spin: '🌀', stomp: '💥', frenzy: '🔥', fortress: '🛡️',
-  dive: '☄️', sonic: '🎺', venom: '🧪', wave: '🌊', spikes: '🦔', sprint: '⚡',
+  dive: '☄️', sonic: '🎺', venom: '🧪', wave: '🌊', spikes: '🦔', sprint: '⚡', inferno: '♨️',
 };
 export const WEAPON_ICON = {
   spear: '🔱', arrow: '🏹', fireball: '🔥', laser: '💠', bullet: '🔫', shuriken: '✴️', missile: '🚀', ice: '❄️', rock: '🪨', cannon: '💣', heart: '💖', slash: '⚔️',

@@ -1,13 +1,14 @@
 // =====================================================================
 //  跑图事件与路面机关
 //  - 跳台：把恐龙弹上天（空中前空翻），飞行路线上有一道金币弧线，落地震地
-//  - 地形天灾：一段路上不断出现红圈预警，落石 / 流星 / 冰锥 / 毒泡 / 熔岩弹 / 紫雷砸下
+//  - 地形天灾：一段路上不断出现红圈预警，落石 / 流星 / 冰锥 / 毒泡 / 熔岩弹 / 紫雷 / 机关锯锤砸下
 //  - 宝藏哥布林：背着钱袋往前逃，逃掉之前打死它会喷出一大堆金币
 //  - 精英伏击：两只精英带一队小怪从两侧杀出，全部击退后奖励宝箱
 //  - 恐龙宝宝：捡到恐龙蛋孵出一只小恐龙，跟在身边 20 秒帮忙撕咬
 //  由 game.spawnEvent 分派，game.update 每帧调用 update(dt)
 // =====================================================================
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DINOS, RUN_SPEED } from './data.js';
 import { createDinoModel } from './models/dinos.js';
 import { clamp, damp, rand, pick, mergeStaticMeshes, rigidSkin } from './util.js';
@@ -47,8 +48,8 @@ function chevronTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
-const RAMP_COL = { jungle: 0x8a5a30, desert: 0xb07a40, frost: 0x8aa8c0, swamp: 0x6a5a3a, volcano: 0x4a3a34, shadow: 0x4a3a6a, hive: 0x3a1a1a };
-const RAMP_GLOW = { jungle: 0xffe070, desert: 0xffc040, frost: 0x80e8ff, swamp: 0xa0ff60, volcano: 0xff8030, shadow: 0xc080ff, hive: 0x9cff3a };
+const RAMP_COL = { jungle: 0x8a5a30, desert: 0xb07a40, frost: 0x8aa8c0, swamp: 0x6a5a3a, volcano: 0x4a3a34, shadow: 0x4a3a6a, hive: 0x3a1a1a, castle: 0x5a5048 };
+const RAMP_GLOW = { jungle: 0xffe070, desert: 0xffc040, frost: 0x80e8ff, swamp: 0xa0ff60, volcano: 0xff8030, shadow: 0xc080ff, hive: 0x9cff3a, castle: 0xffa040 };
 
 // —— 天灾 ——
 const HAZ = {
@@ -59,9 +60,28 @@ const HAZ = {
   volcano: { type: 'fall', color: 0xff4010, obj: 0xff7020, glow: true, debris: 0x3a2a24, geo: 'rock', fire: true },
   shadow: { type: 'bolt', color: 0xb050ff, obj: 0xd090ff, debris: 0x3a2a5a },
   hive: { type: 'erupt', color: 0xa0ff30, obj: 0xc060ff, debris: 0x3a1a1a, poison: 3 },
+  // 密室城堡：机关锯锤（带锯齿的铁锤轮转着砸下来），伤害固定 6（只乘难度）
+  castle: { type: 'fall', color: 0xff5030, obj: 0xb8bcc8, glow: false, debris: 0x6a6a74, geo: 'saw', dmg: 6, metal: true },
 };
 const hazRockGeo = new THREE.IcosahedronGeometry(1.1, 0);
 const hazSpikeGeo = new THREE.ConeGeometry(0.7, 3.4, 6).rotateX(Math.PI);
+// 机关锯锤：一圈锯齿的圆锯片 + 中间一块方铁锤头（锯片竖着，绕 X 轴滚着转）
+const hazSawGeo = (() => {
+  const sh = new THREE.Shape();
+  const N = 14, R0 = 1.15, R1 = 1.45;
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * Math.PI * 2, a1 = ((i + 0.55) / N) * Math.PI * 2;
+    if (i === 0) sh.moveTo(Math.cos(a0) * R0, Math.sin(a0) * R0);
+    else sh.lineTo(Math.cos(a0) * R0, Math.sin(a0) * R0);
+    sh.lineTo(Math.cos(a1) * R1, Math.sin(a1) * R1);
+  }
+  sh.closePath();
+  const blade = new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: false }).translate(0, 0, -0.08).rotateY(Math.PI / 2);
+  const head = new THREE.BoxGeometry(0.9, 0.75, 0.75).toNonIndexed();
+  const hub = new THREE.CylinderGeometry(0.32, 0.32, 1.3, 8).rotateZ(Math.PI / 2).toNonIndexed();
+  for (const g of [blade, head, hub]) g.deleteAttribute('uv');
+  return mergeGeometries([blade, head, hub], false);
+})();
 const STRIKE_R = 2.6;
 const STRIKE_T = 0.95;
 
@@ -93,8 +113,8 @@ export class Hazards {
     this.haz = H;
     this.hazMat = H.glow
       ? new THREE.MeshBasicMaterial({ color: new THREE.Color(H.obj).multiplyScalar(2.2) })
-      : new THREE.MeshStandardMaterial({ color: H.obj, roughness: 0.6, flatShading: true, emissive: H.geo === 'spike' ? 0x2060a0 : 0x000000, emissiveIntensity: 0.4 });
-    this.hazGeo = H.geo === 'spike' ? hazSpikeGeo : hazRockGeo;
+      : new THREE.MeshStandardMaterial({ color: H.obj, roughness: H.metal ? 0.35 : 0.6, metalness: H.metal ? 0.7 : 0, flatShading: true, emissive: H.geo === 'spike' ? 0x2060a0 : 0x000000, emissiveIntensity: 0.4 });
+    this.hazGeo = H.geo === 'spike' ? hazSpikeGeo : H.geo === 'saw' ? hazSawGeo : hazRockGeo;
     this.pool = [];
   }
 
@@ -168,6 +188,7 @@ export class Hazards {
       mesh.scale.setScalar(rand(0.8, 1.2));
       mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0);
       if (H.geo === 'spike') mesh.rotation.set(0, Math.random() * 6, 0);
+      if (H.geo === 'saw') mesh.rotation.set(Math.random() * 6, (Math.random() - 0.5) * 0.6, 0);
       g.scene.add(mesh);
     }
     this.strikes.push({ x, z, t: 0, tele, mesh, spin: rand(-6, 6) });
@@ -184,7 +205,9 @@ export class Hazards {
     if (p.alive) {
       if (d < STRIKE_R + p.radius * 0.35 && (p.alwaysHittable || air < 2.2)) {
         _v2.set(p.pos.x - s.x, 0, p.pos.z - s.z).normalize();
-        p.takeDamage(15 * mul.dmg, { dir: _v2, knock: 8, poison: H.poison || 0, kind: 'melee' });
+        // 天灾伤害：默认 15 × 关卡倍率；有固定伤害的（机关锯锤 6）只乘难度
+        const hd = H.dmg != null ? H.dmg * g.diff.dmg : 15 * mul.dmg;
+        p.takeDamage(hd, { dir: _v2, knock: 8, poison: H.poison || 0, kind: 'melee' });
       } else if (d < STRIKE_R + 2.2) g.onPerfect(p.pos);
     }
     g.aoe(_v, STRIKE_R + 0.6, 45 * mul.hp, { knock: 8, up: 6, stun: 0.5, source: 'skill' });
@@ -205,7 +228,8 @@ export class Hazards {
       g.fx.sparks.burst(_v, { count: H.fire ? 30 : 12, speed: 9, life: 0.45, size: 0.75, color: H.fire ? 0xffd060 : H.obj, color2: H.color, up: 4 });
       g.fx.debris.burst(_v, { count: 9, speed: 8, up: 8, size: 0.35, color: H.debris });
       if (H.fire) g.fx.lights?.flash(_v, 0xff7020, 45, 16, 0.4);
-      g.audio.play(H.geo === 'spike' ? 'ice' : 'explosion', { volume: 0.55, pitch: H.geo === 'spike' ? 0.7 : 1.1 });
+      if (H.metal) { g.fx.sparks.burst(_v, { count: 26, speed: 12, life: 0.35, size: 0.5, color: 0xfff0c0, color2: 0xffa040, up: 5 }); g.audio.play('hitHeavy', { volume: 0.7, pitch: 1.4 }); }
+      else g.audio.play(H.geo === 'spike' ? 'ice' : 'explosion', { volume: 0.55, pitch: H.geo === 'spike' ? 0.7 : 1.1 });
     }
     g.fx.scorch.add(_v, STRIKE_R * 0.8, 3.5);
     g.shakeAt(_v, 0.22);
@@ -399,7 +423,8 @@ export class Hazards {
       if (s.mesh) {
         const h = 28 * (1 - k * k);
         s.mesh.position.set(s.x + (1 - k) * 4, gy + h + (this.haz.geo === 'spike' ? 1.7 : 1), s.z + (1 - k) * 6);
-        if (this.haz.geo !== 'spike') { s.mesh.rotation.x += s.spin * dt; s.mesh.rotation.z += s.spin * 0.7 * dt; }
+        if (this.haz.geo === 'saw') s.mesh.rotation.x += (Math.abs(s.spin) + 10) * dt;   // 锯片飞快地转
+        else if (this.haz.geo !== 'spike') { s.mesh.rotation.x += s.spin * dt; s.mesh.rotation.z += s.spin * 0.7 * dt; }
         if (this.haz.fire && Math.random() < 0.8) g.fx.sparks.spawn(s.mesh.position.x, s.mesh.position.y, s.mesh.position.z, rand(-1, 1), 3, rand(-1, 1), 0.4, 1.4, 0.2, 0xffd060, 0xff2000, 0.9, 0, 1);
       }
       if (this.haz.type === 'bolt' && k > 0.6 && Math.random() < 0.3) {

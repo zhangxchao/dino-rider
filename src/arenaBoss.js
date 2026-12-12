@@ -9,6 +9,7 @@ import { clamp } from './util.js';
 
 const FAST = 0.5;                          // 前摇倍率（跑道里是 1）
 const POUNCE_BITE = 45, POUNCE_ORB = 15;   // 剧毒蛛后「毒牙扑杀」：三口 45 + 一颗毒球 15 = 150
+const WEB_DMG = 37;                        // 剧毒蛛后「蛛网陷阱」：斗兽场里每个目标这一招吃 37（三团蛛网只算一次）
 export const BOSS_REST = [2.0, 3.2];       // 两招之间的间隔（秒）
 const _v = new THREE.Vector3();
 const orbGeo = new THREE.SphereGeometry(1, 10, 8);
@@ -138,6 +139,43 @@ export class Hazards {
 }
 
 // ---------------------------------------------------------------------
+//  每一招的「每秒伤害」（斗兽场首领卡片上显示）
+//  = 一个目标吃满这一招的伤害 ÷ 这些伤害打出来花的时间（不到 1 秒按 1 秒算）
+//  数字和下面 runMove 里的系数一一对应；召唤类招式没有伤害，返回 null
+// ---------------------------------------------------------------------
+const MOVE_DPS = {
+  slam: (B) => B * 1.2,
+  frostSlam: (B) => B * (1.25 + 0.4),             // 震地 + 一根冰刺
+  volley: (B) => B * 0.5 * 3,                     // 三波扇形弹幕，每波最多中一颗
+  barrage: (B) => B * 0.45 * 9,                   // 9 发连射，0.8 秒打完
+  burrow: (B) => B * 1.4,
+  quicksand: (B) => B * 0.3,                      // 流沙中心每秒
+  chargeBite: () => 20,
+  tripleBreath: (B) => B * 0.2 / 0.06,            // 吐息每 0.06 秒一发
+  bog: (B) => B * (0.5 + 0.14),                   // 落地一下 + 毒沼每秒
+  mistOrbs: (B) => (B * 0.4 * 10) / 1.08,         // 10 颗毒弹，1.08 秒打完
+  meteor: (B) => B * (1.0 + 0.14),                // 陨石砸中 + 灼地每秒
+  lavaCharge: (B) => B * 1.3,
+  eruption: (B) => B * 1.1,
+  spiral: (B) => B * 0.4 * 1.5,                   // 螺旋弹幕大约每秒扫中 1.5 发
+  voidLance: (B) => B * 1.15,
+  scythe: (B) => B * 1.3,
+  sweep: (B) => B * 1.1,
+  blink: (B) => B * 1.4,
+  web: () => WEB_DMG,
+  pounce: () => POUNCE_BITE * 3 + POUNCE_ORB,     // 三口 + 一颗毒球，不到 1 秒全部打完
+  claw: (B, def) => B / def.clawCd,               // 泰坦之王的普通攻击：45 × 每秒 0.9 下
+  tailSwipe: (B, def) => def.tailDmg,
+  gatling: (B) => (B * 0.5 * 8) / 1.05,           // 密室机甲：8 发炮弹，每发 10，1.05 秒打完
+  mechPunch: (B) => B * 1.0,
+  mechBolt: (B) => B * 1.0,
+};
+export function moveDps(def, name) {
+  const fn = MOVE_DPS[name];
+  return fn ? Math.round(fn(def.dmg, def)) : null;
+}
+
+// ---------------------------------------------------------------------
 //  招式
 // ---------------------------------------------------------------------
 function aimAt(f) {
@@ -193,6 +231,9 @@ export function startMove(f, name) {
     case 'mistOrbs': M.shots = 10; M.dur = 0.3 + M.shots * 0.12 + 0.3; break;
     case 'eruption': M.dur = 0.3 + 5 * 0.15 + 0.6; break;
     case 'spiral': M.dur = 2.3; M.rot = rand(0, Math.PI * 2); break;
+    case 'gatling': M.shots = 8; M.gap = 0.15; M.start = 0.55 * FAST; M.dur = M.start + M.shots * M.gap + 0.3; break;
+    case 'mechPunch': M.windup = 0.95 * FAST; M.dur = M.windup + 0.6; break;
+    case 'mechBolt': M.windup = 1.0 * FAST; M.dur = M.windup + 0.5; M.spots = [p, near(p, 6), near(p, 6)]; M.zapped = new Set(); break;
     default: M.name = 'slam'; M.anim = 'slam'; M.windup = 1.15 * FAST; M.dur = M.windup + 0.5; M.spots = [p];
   }
   return M;
@@ -399,10 +440,20 @@ export function runMove(f, M, dt) {
       if (once('lob')) {
         const web = M.name === 'web';
         const spots = [M.p, near(M.p, 6), near(M.p, 6)];
+        const caught = new Set();          // 蛛网陷阱：同一个目标这一招只吃一次 37
         for (const s of spots) {
           H.drop(s.x, s.z, 0.35 + 1.0 * FAST, web ? 0xf0f8e8 : 0x6aa83a, 0.9, () => {
-            hitRing(s, web ? 3.2 : 3.4, B * (web ? 1.1 : 0.5), { knock: 3, poison: web ? 2 : 3, dps: B * 0.15, slow: web ? 2 : 0 }, web ? 0xe8f0e0 : 0x7aff4a);
-            H.zone(f, { x: s.x, z: s.z, r: web ? 3.2 : 3.4, life: 4, dps: B * (web ? 0.1 : 0.14), poison: web ? 0 : 2, slow: web, color: web ? 0xe8f0e0 : 0x5a8a2a });
+            if (web) {
+              A.fx.ring(s, 3.2, 0.5, 0xe8f0e0);
+              A.fx.burst({ x: s.x, y: 0.6, z: s.z }, { n: 22, speed: 8, up: 5, color: 0xe8f0e0 });
+              for (const g of H.foesOf(f)) {
+                if (g.dead || g.hidden || caught.has(g) || Math.hypot(g.pos.x - s.x, g.pos.z - s.z) > 3.2 + g.radius * 0.6) continue;
+                caught.add(g);
+                g.takeHit(WEB_DMG, f, { knock: 3, slow: 2, big: true });
+              }
+            } else hitRing(s, 3.4, B * 0.5, { knock: 3, poison: 3, dps: B * 0.15 }, 0x7aff4a);
+            // 蛛网留在地上只减速、不再掉血；毒沼照旧持续掉血
+            H.zone(f, { x: s.x, z: s.z, r: web ? 3.2 : 3.4, life: 4, dps: web ? 0 : B * 0.14, poison: web ? 0 : 2, slow: web, color: web ? 0xe8f0e0 : 0x5a8a2a });
           });
         }
       }
@@ -519,6 +570,49 @@ export function runMove(f, M, dt) {
           A.fx.pillar(p, 1.6, 7, 0.7, 0xff6a1a);
           hitRing(p, 2.9, B * 1.1, { knock: 8 }, 0xff7a20);
         }
+      }
+      break;
+    }
+    case 'gatling': {
+      // 密室机甲的机枪：每 0.15 秒一发炮弹，每发 10（基础伤害 20 × 0.5）
+      faceTg();
+      while (M.n < M.shots && t >= M.start + M.n * M.gap) {
+        const m = f.model.muzzle ? f.model.muzzle.getWorldPosition(_v) : null;
+        const o = m ? { x: m.x, z: m.z } : mouth();
+        const tp = live ? { x: live.pos.x + live.vel.x * 0.12, z: live.pos.z + live.vel.z * 0.12 } : M.p;
+        const a = Math.atan2(tp.x - o.x, tp.z - o.z) + rand(-0.04, 0.04);
+        H.shot(f, { x: o.x, z: o.z, y: m ? Math.max(1.2, m.y) : 1.6, angle: a, speed: 30, dmg: B * 0.5, r: 0.55, life: 2.2, color: 0xffa040 });
+        A.fx.burst({ x: o.x, y: 1.8, z: o.z }, { n: 4, speed: 5, up: 1, life: 0.2, color: 0xffe0a0 });
+        M.n++;
+      }
+      break;
+    }
+    case 'mechPunch': {
+      // 机械重拳：蓄力后火箭拳直线轰出去（一道窄墙，穿透，每个目标吃一次 20）
+      if (t < M.windup) { faceTg(); break; }
+      if (once('punch')) {
+        const m = mouth();
+        H.shot(f, { x: m.x, z: m.z, y: 1.4, angle: f.heading, speed: 30, dmg: B * 1.0, life: 1.4, color: 0xffa040, wall: 2.2, o: { knock: 12, big: true } });
+        A.fx.ring(m, 3, 0.3, 0xffa040);
+        A.shake(0.3);
+      }
+      break;
+    }
+    case 'mechBolt': {
+      // 机械闪电：三道闪电劈下，同一个目标这一招只挨一道（20）
+      faceTg();
+      if (t >= M.windup && once('zap')) {
+        for (const sp of M.spots) {
+          A.fx.pillar(sp, 1.2, 22, 0.4, 0x9ad8ff);
+          A.fx.ring(sp, 3.4, 0.4, 0x6ac8ff);
+          A.fx.burst({ x: sp.x, y: 1, z: sp.z }, { n: 20, speed: 9, up: 6, life: 0.45, color: 0xbfe8ff });
+          for (const g of H.foesOf(f)) {
+            if (g.dead || g.hidden || M.zapped.has(g) || Math.hypot(g.pos.x - sp.x, g.pos.z - sp.z) > 3.2 + g.radius * 0.6) continue;
+            M.zapped.add(g);
+            g.takeHit(B * 1.0, f, { stun: 0.3, big: true });
+          }
+        }
+        A.shake(0.3);
       }
       break;
     }

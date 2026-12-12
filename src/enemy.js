@@ -31,7 +31,7 @@ const ENEMY_STATES = [
 const BOSS_STATES = (() => {
   const out = [];
   let t = 0;
-  for (const p of ['slam', 'volley', 'barrage', 'summon', 'charge', 'burrow', 'breath', 'meteor', 'scythe', 'sweep', 'blink', 'claw', 'tailSwipe', null]) {
+  for (const p of ['slam', 'volley', 'barrage', 'summon', 'charge', 'burrow', 'breath', 'meteor', 'scythe', 'sweep', 'blink', 'claw', 'tailSwipe', 'gatling', 'mechPunch', 'mechBolt', null]) {
     for (const ph of [1, 2, 3]) for (const a of [0.2, 0.7]) out.push({ t: (t += 0.37), move: a, attack: a, pattern: p, hurt: a > 0.5 ? 1 : 0, dead: 0, phase: ph, burrow: p === 'burrow' ? a : 0 });
   }
   out.push({ t: t + 1, move: 0, attack: -1, pattern: null, hurt: 0, dead: 0.7, phase: 1, burrow: 0 });
@@ -91,7 +91,8 @@ function aimBeam(g, a, b, r) {
 const PROJ_KIND = { arrow: 'earrow', spore: 'spore', orb: 'orb', fireball: 'efire', ice: 'ice' };
 const MARCH = { melee: 0.75, ranged: 0.3, flying: 0.85 };
 const LATERAL = { wolf: 3.2, bat: 2.6, goblin: 1.6, slime: 1.2, skeleton: 1.4, scorpion: 1.4, yeti: 1.0, golem: 0.8, darkKnight: 1.4,
-  darkAnt: 2.2, darkSnake: 2.4, darkWolf: 3.2, darkSpider: 2.0, darkCentipede: 2.0, darkEagle: 2.6, darkZombie: 1.2, darkTiger: 2.6, darkLion: 2.2, darkBear: 1.0, darkWyvern: 2.0, darkLizard: 1.0, darkFlytrap: 0.01, darkCroc: 1.4 };
+  darkAnt: 2.2, darkSnake: 2.4, darkWolf: 3.2, darkSpider: 2.0, darkCentipede: 2.0, darkEagle: 2.6, darkZombie: 1.2, darkTiger: 2.6, darkLion: 2.2, darkBear: 1.0, darkWyvern: 2.0, darkLizard: 1.0, darkFlytrap: 0.01, darkCroc: 1.4,
+  reviveStatue: 1.0, chamberImp: 3.4 };
 
 // ---------------------------------------------------------------------
 //  普通怪物
@@ -165,6 +166,8 @@ export class Enemy {
     this.elite = false; this.treasure = false; this.flee = 0; this.fleeT = 0; this.dodged = false; this.noPool = false;
     this.mistT = 0; this.mistHit = false; this.mistNear = false;
     this.dropping = false;
+    this.revived = false;            // 复活雕像：已经复活过一次了
+    this.gen = (this.gen || 0) + 1;  // 每次从对象池里重新出生 +1（别人记着的旧引用据此判断是不是同一只）
     this.flash.setFlash(0);
     this.root.rotation.set(0, Math.PI, 0);
     this.root.position.copy(this.pos);
@@ -190,7 +193,18 @@ export class Enemy {
     this.game.scene.remove(this.root);
   }
 
-  get targetable() { return this.alive && (this.state !== 'spawn' || this.dropping); }
+  get targetable() { return this.alive && this.state !== 'revive' && (this.state !== 'spawn' || this.dropping); }
+
+  /** 复活雕像第一次被打倒：碎倒在地上，1.5 秒后拼回来，带着 def.revive 比例的血量站起来（只复活一次） */
+  startRevive() {
+    this.revived = true;
+    this.state = 'revive';
+    this.stateT = 0;
+    this.hp = 0;
+    this.atkT = -1;
+    this.stun = 0;
+    this.burnT = 0; this.poisonT = 0;
+  }
   getCenter(out) { return out.set(this.pos.x, this.pos.y + (this.flying ? this.hoverY : this.height * 0.5) + this.lift, this.pos.z); }
 
   applyStatus(o, dotBase = 0) {
@@ -254,6 +268,32 @@ export class Enemy {
       this.root.rotation.y = this.heading;
       this.model.update(dt, this.anim);
       if (k >= 1) { this.state = 'active'; this.root.scale.setScalar(1); }
+      return;
+    }
+
+    if (this.state === 'revive') {
+      // 倒下（0~0.5 秒）→ 躺着冒青光（到 1.2 秒）→ 慢慢站起来（到 1.8 秒）
+      const T = this.stateT += dt;
+      this.anim.dead = T < 0.5 ? (T / 0.5) * 0.55 : T < 1.2 ? 0.55 : Math.max(0, 0.55 * (1 - (T - 1.2) / 0.6));
+      this.anim.move = 0; this.anim.attack = -1;
+      this.pos.x += this.kb.x * dt; this.pos.z += this.kb.z * dt;
+      this.kb.multiplyScalar(Math.exp(-4 * dt));
+      this.pos.y = g.heightAt(this.pos.x, this.pos.z);
+      this.root.position.copy(this.pos);
+      this.model.update(dt, this.anim);
+      if (T > 0.5 && Math.random() < 0.5) g.fx.sparks.burst(this.pos, { count: 2, speed: 2, life: 0.6, size: 0.5, color: 0x7affff, color2: 0x2a8aff, up: 3, radius: this.radius });
+      this.flash.setFlash(T > 1.2 ? 0.5 * (1 - (T - 1.2) / 0.6) : 0, _col.set(0x7affff));
+      if (T >= 1.8) {
+        this.state = 'active';
+        this.anim.dead = 0;
+        this.hp = Math.max(1, Math.round(this.maxHp * this.def.revive));
+        this.barT = 3;
+        this.flash.setFlash(0);
+        g.fx.rings.ring(this.pos, { r0: 0.4, r1: this.radius + 2.5, life: 0.5, color: 0x7affff });
+        g.floatText(this.pos, t('float.revive'), 'info', this.height + 1);
+        g.audio.play('portal', { volume: 0.4, pitch: 1.3 });
+      }
+      updateBar(this, dt, this.height + 0.5);
       return;
     }
 
@@ -887,9 +927,9 @@ export class Boss {
       // —— 泰坦之王 ——
       case 'claw':
         // 普通攻击：抬起巨爪往前一劈（只在身前一小片扇形里）
-        P.windup = 0.55; P.dur = 1.05;
+        P.windup = 0.5; P.dur = 0.95;
         P.angle = Math.atan2(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
-        P.r = this.radius + 4.2;
+        P.r = this.radius + 5.4;   // 胳膊和爪子很长，够得远
         P.teles.push(g.tele.add({ shape: 'sector', x: this.pos.x, z: this.pos.z, angle: P.angle, radius: P.r, half: 0.75, duration: P.windup, color: 0xff3030 }));
         break;
       case 'tailSwipe':
@@ -1358,7 +1398,7 @@ export class Boss {
     if (P.t >= P.dur) {
       this.endPattern();
       this.anim.burrow = 0;
-      this.patternCd = this.king ? Math.max(0.3, this.def.clawCd - P.dur) : rand(1.2, 2.2) * (1 - 0.18 * (ph - 1)) * this.game.diff.rest * BALANCE.bossRest * (this.pet ? (this.awakeT > 0 ? 0.2 : 0.28) : 1);
+      this.patternCd = this.king ? Math.max(0.05, this.def.clawCd - P.dur) : rand(1.2, 2.2) * (1 - 0.18 * (ph - 1)) * this.game.diff.rest * BALANCE.bossRest * (this.pet ? (this.awakeT > 0 ? 0.2 : 0.28) : 1);
     }
     return out;
   }
@@ -1463,6 +1503,37 @@ export class Boss {
         this.warn(0.5);
         return true;
       }
+      // —— 密室机甲：机枪炮弹 / 机械重拳 / 机械闪电（基础伤害 20：炮弹 ×0.5 = 10，重拳 / 闪电 ×1.0 = 20）——
+      case 'gatling':
+        // 机枪炮弹：右臂的机枪抬起来，枪管转起来，一发接一发朝玩家打炮弹
+        P.shots = 8; P.gap = 0.15; P.start = 0.55 * fast;
+        P.dur = P.start + P.shots * P.gap + 0.4;
+        g.audio.play('charge', { volume: 0.5, pitch: 1.6 });
+        this.warn(0.35);
+        return true;
+      case 'mechPunch': {
+        // 机械重拳：火箭拳沿玩家所在那一列轰过来（整列预警，左右躲开或跳起来）
+        const L = this.laneSlots(3.6);
+        const pi = L.xs.reduce((b, x, i) => (Math.abs(x - pl.pos.x) < Math.abs(L.xs[b] - pl.pos.x) ? i : b), 0);
+        P.waves = [{ t: 0.95 * fast, lanes: [L.xs[pi]], w: L.w, fired: false }];
+        P.laneColor = 0xffa040; P.laneDmg = 1.0; P.laneSlow = 0;
+        P.dur = P.waves[0].t + 0.7;
+        this.teleLanes(P, P.waves[0], P.waves[0].t);
+        this.warn(0.5);
+        return true;
+      }
+      case 'mechBolt': {
+        // 机械闪电：左臂的电圈充能，几道闪电劈在玩家脚下和附近（每道 20，同一下只会被劈中一次）
+        P.windup = 1.0 * fast;
+        P.list = this.spots(1 + ph, -2, 8);
+        P.list[0] = { x: pl.pos.x, z: pl.pos.z + 1 };
+        P.dur = P.windup + 0.6;
+        for (const sp of P.list) P.teles.push(g.tele.add({ shape: 'circle', x: sp.x, z: sp.z, radius: 3.2, duration: P.windup, color: 0x6ac8ff }));
+        g.audio.play('laser', { volume: 0.4, pitch: 0.4 });
+        this.warn(0.45);
+        return true;
+      }
+
       case 'iceWall':
         // 冰墙推进：整排冰墙压过来，只留一个缺口（也可以跳过去）
         P.walls = ph; P.wallGap = 1.1; P.dur = 0.7 + P.walls * P.wallGap + 0.4;
@@ -1670,6 +1741,12 @@ export class Boss {
 
       case 'icicles':
       case 'voidLance':
+      case 'mechPunch':
+        if (P.name === 'mechPunch' && P.t < P.waves[0].t && Math.random() < 0.5) {
+          // 拳头蓄力：右拳上冒火星
+          this.getCenter(_v);
+          g.fx.sparks.burst(_v, { count: 2, speed: 3, life: 0.3, size: 0.6, color: 0xffd080, color2: 0xff6a1a, up: 2, radius: this.radius });
+        }
         for (const W of P.waves) {
           if (W.fired || P.t < W.t) continue;
           W.fired = true;
@@ -1695,6 +1772,47 @@ export class Boss {
           g.juice.aberr(0.6);
         }
         return { tx: this.pos.x };
+
+      case 'gatling': {
+        // 每 0.15 秒一发，从机枪口飞向玩家（略微预判），每发 10
+        while (P.count < P.shots && P.t >= P.start + P.count * P.gap) {
+          P.count++;
+          this.model.muzzle.getWorldPosition(_v);
+          pl.getCenter(_v2);
+          const tt = _v.distanceTo(_v2) / 30;
+          _v2.x += pl.vel.x * tt * 0.6;
+          _dir.subVectors(_v2, _v).normalize();
+          _dir.applyAxisAngle(UP, rand(-0.04, 0.04));
+          g.projectiles.spawn({ kind: 'borb', owner: 'enemy', pos: _v, dir: _dir, speed: 30, dmg: this.dmg * 0.5, radius: 0.55, life: 3, color: 0xffa040, scale: 0.6 });
+          g.fx.sparks.burst(_v, { count: 5, speed: 6, life: 0.18, size: 0.6, color: 0xffffff, color2: 0xffa040, dir: _dir, spread: 0.3 });
+          g.audio.play('enemyShoot', { volume: 0.5, pitch: 0.75 });
+        }
+        return { tx: this.pos.x };
+      }
+
+      case 'mechBolt': {
+        if (!P.fired && P.t >= P.windup) {
+          P.fired = true;
+          let hit = false, near = false;
+          for (const sp of P.list) {
+            _v.set(sp.x, g.heightAt(sp.x, sp.z), sp.z);
+            const d = Math.hypot(pl.pos.x - sp.x, pl.pos.z - sp.z);
+            if (d < 3.2 + pl.radius * 0.4) hit = true; else if (d < 3.2 + 2.2) near = true;
+            g.fx.rings.pillar(_v, { r: 0.9, h: 40, life: 0.35, color: 0x9ad8ff, opacity: 0.95 });
+            g.fx.rings.ring(_v, { r0: 0.6, r1: 4.2, life: 0.4, color: 0x6ac8ff });
+            g.fx.sparks.burst(_v, { count: 30, speed: 12, life: 0.45, size: 0.9, color: 0xffffff, color2: 0x4aa8ff, up: 5 });
+            g.fx.scorch.add(_v, 2.4, 3);
+          }
+          if (hit && grounded()) {
+            _dir.set(0, 0, -1);
+            pl.takeDamage(this.dmg * 1.0, { dir: _dir, knock: 6, attacker: this, kind: 'aoe' });
+          } else if (near) g.onPerfect(pl.pos);
+          g.juice.flash(0x9ad8ff, 0.15);
+          g.audio.play('laser', { volume: 0.7, pitch: 0.5 });
+          g.shake.add(0.25);
+        }
+        return { tx: this.pos.x };
+      }
 
       case 'iceWall': {
         const rh = g.track.roadHalf;

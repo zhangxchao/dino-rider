@@ -26,8 +26,8 @@ export const BOSS_KEYS = ['chamberMech', 'spider', 'sandworm', 'frostGiant', 'hy
 export const TITAN_BOSSES = ['titanKing'];
 /** 黑化小怪：宠物模式里出现的全部黑化怪（三档 + 捕蝇草） */
 export const DARK_KEYS = [...DARK_TIERS[1], ...DARK_TIERS[2], ...DARK_TIERS[3], 'darkFlytrap'];
-/** 普通小怪：跑道里的小兵（剧毒小蛛不会走路，只在蛛后的「蛛卵孵化」里出现） */
-export const MINION_KEYS = Object.keys(ENEMIES).filter((k) => !DARK_KEYS.includes(k) && !TITANS.includes(k) && k !== 'spiderling');
+/** 普通小怪：跑道里的小兵（排除丛林陷阱和蛛后专属召唤物） */
+export const MINION_KEYS = Object.keys(ENEMIES).filter((k) => !DARK_KEYS.includes(k) && !TITANS.includes(k) && k !== 'spiderling' && k !== 'venomHatchling');
 export const KINDS = ['dino', 'pet', 'titan', 'boss', 'dark', 'minion'];
 export const KIND_ICON = { dino: '🦖', pet: '🧬', titan: '🗿', boss: '👑', dark: '🕷️', minion: '👹' };
 /** 恐龙加强框里的数值：战力宝石 +800 血，黑心宝石 +2000 血（同宠物首领的黑化宝石） */
@@ -56,7 +56,9 @@ export function creatureInfo(id) {
     const b = BOSSES[id];
     // 泰坦之王：普通攻击就是它的巨爪（45，每秒 0.9 下），甩尾按固定 5 秒一次
     if (b.king) return { id, kind: 'titan', boss: true, def: b, name: b.name, hp: b.hp, atk: b.dmg, dfn: 0, speed: b.speed, reach: b.radius + 2.6, atkCd: b.clawCd, canBoost: false };
-    return { id, kind: 'boss', boss: true, def: b, name: b.name, hp: b.hp, atk: b.dmg * 2, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: 1.5, canBoost: false };
+    const summon = b.patterns.find((name) => name === 'summon' || name === 'brood');
+    const atk = (b.arenaBaseAtk ?? b.dmg * 2) + (summon ? moveDps(b, summon) : 0);
+    return { id, kind: 'boss', boss: true, def: b, name: b.name, hp: b.hp, atk, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: 1.5, canBoost: false };
   }
   const e = ENEMIES[id];
   if (e) {
@@ -901,7 +903,7 @@ export class Arena {
         ${f.canAwaken || f.canUlt ? '<div class="fv"><i></i></div>' : ''}`;
   }
 
-  /** 首领卡片：每一招每秒能打出的伤害（召唤类招式显示「召唤」） */
+  /** 首领卡片：每一招每秒能打出的伤害（召唤按整批计算） */
   movesHtml(def) {
     const list = (def.patterns || []).map((name) => {
       const n = moveDps(def, name);
@@ -984,8 +986,9 @@ export class Arena {
   /** 首领召唤小兵：算在首领那一组，但不算胜负（首领死了它们一起倒下） */
   summon(owner, id, x, z) {
     if (!creatureInfo(id)) return null;
-    const mine = this.fighters.filter((f) => f.owner === owner && !f.dead).length;
-    if (mine >= 4) return null;
+    const mine = this.fighters.filter((f) => f.owner === owner && !f.dead);
+    // 最多保留两批，满员时依次替换最早召唤的存活小怪。
+    if (mine.length >= 2 * (owner.info.def.summonCount ?? 2)) mine[0].die();
     const f = new Fighter(this, { id }, owner.team, 0, 1);
     f.summoned = true; f.owner = owner; f.castOnce = true;
     const r = Math.hypot(x, z), lim = R - 4;

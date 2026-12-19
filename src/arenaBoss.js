@@ -5,6 +5,7 @@
 //  · Hazards：斗兽场用的小型弹幕 / 落物 / 地面区域系统，只伤害放招一方的敌人
 // =====================================================================
 import * as THREE from 'three';
+import { ENEMIES } from './data.js';
 import { clamp } from './util.js';
 
 const FAST = 0.5;                          // 前摇倍率（跑道里是 1）
@@ -141,9 +142,17 @@ export class Hazards {
 // ---------------------------------------------------------------------
 //  每一招的「每秒伤害」（斗兽场首领卡片上显示）
 //  = 一个目标吃满这一招的伤害 ÷ 这些伤害打出来花的时间（不到 1 秒按 1 秒算）
-//  数字和下面 runMove 里的系数一一对应；召唤类招式没有伤害，返回 null
+//  数字和下面 runMove 里的系数一一对应；召唤按一整批小怪的每秒伤害合计
 // ---------------------------------------------------------------------
+function summonWave(def) {
+  return Array.from({ length: def.summonCount ?? 2 }, (_, i) => def.summon[i % def.summon.length]);
+}
+function summonDps(B, def) {
+  return summonWave(def).reduce((sum, id) => sum + ENEMIES[id].dmg / (ENEMIES[id].atkCd || 1.5), 0);
+}
 const MOVE_DPS = {
+  brood: summonDps,
+  summon: summonDps,
   slam: (B) => B * 1.2,
   frostSlam: (B) => B * (1.25 + 0.4),             // 震地 + 一根冰刺
   volley: (B) => B * 0.5 * 3,                     // 三波扇形弹幕，每波最多中一颗
@@ -301,12 +310,12 @@ export function runMove(f, M, dt) {
     case 'summon':
     case 'brood': {
       if (t >= 0.45 && once('sum')) {
-        const list = f.info.def.summon || [];
+        const list = summonWave(f.info.def);
         A.fx.pillar(f.pos, f.radius, 14, 1.2, col);
-        const n = M.name === 'brood' ? 3 : 2;
-        for (let i = 0; i < n && list.length; i++) {
+        const n = list.length;
+        for (let i = 0; i < n; i++) {
           const a = f.heading + (i - (n - 1) / 2) * 0.9;
-          A.summon(f, list[i % list.length], f.pos.x + Math.sin(a) * (f.radius + 2.5), f.pos.z + Math.cos(a) * (f.radius + 2.5));
+          A.summon(f, list[i], f.pos.x + Math.sin(a) * (f.radius + 2.5), f.pos.z + Math.cos(a) * (f.radius + 2.5));
         }
       }
       break;

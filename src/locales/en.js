@@ -647,7 +647,7 @@ export default {
       samurai: { name: 'Samurai', desc: 'A red-armored samurai whose katana unleashes crescent sword waves that cut through whole rows of enemies.', bonusText: 'Melee damage +10%, damage taken -5%', weapon: { name: 'Crescent Slash' } },
     },
     enemies: {
-      slime: { name: 'Slime' }, goblin: { name: 'Goblin' }, bat: { name: 'Vampire Bat' }, spiderling: { name: 'Venom Spiderling' }, scorpion: { name: 'Giant Scorpion' },
+      slime: { name: 'Slime' }, goblin: { name: 'Goblin' }, bat: { name: 'Vampire Bat' }, venomHatchling: { name: 'Venom Hatchling' }, spiderling: { name: 'Venom Spiderling' }, scorpion: { name: 'Giant Scorpion' },
       skeleton: { name: 'Skeleton Warrior' }, archer: { name: 'Skeleton Archer' }, wolf: { name: 'Frost Wolf' }, yeti: { name: 'Yeti' },
       mushroom: { name: 'Toxic Shroom' }, wisp: { name: 'Will-o’-Wisp' }, imp: { name: 'Fire Imp' }, golem: { name: 'Rock Golem' },
       forestTitan: { name: 'Forest Titan' }, iceTitan: { name: 'Ice Titan' }, radiantTitan: { name: 'Radiant Titan' },

@@ -914,24 +914,25 @@ const TB = {
     road(ctx, gb, gl, z0, z1) {
       // 大块灰石板 + 两侧橙色火光线 + 每 12 米一块方形机关压板
       const tiles = [col(0x5a544e), col(0x645d56), col(0x4e4844), col(0x6a625a)];
-      const sz = 3, gap = 0.12;
+      const sz = 3, gap = 0.055, riser = col(0x393330);
       for (let z = z0; z < z1 - 1e-6; z += sz) {
         const zb = Math.min(z1, z + sz);
         for (let x = -ROAD_HALF; x < ROAD_HALF - 1e-6; x += sz) {
           const xb = Math.min(ROAD_HALF, x + sz);
           const h = hash3(Math.round(x * 10), Math.round(z * 10), 5, ctx.seed);
           _c2.copy(tiles[Math.floor(h * 4) % 4]).multiplyScalar(0.88 + hash3(Math.round(x * 10), Math.round(z * 10), 6, ctx.seed) * 0.22);
-          const za = z + gap, zz = zb - gap;
-          gb.quad(x + gap, xb - gap, za, zz, ctx.base(za) + 0.04, ctx.base(zz) + 0.04, _c2);
+          const top = ctx.base(z) + 0.04;
+          gb.quad(x + gap, xb - gap, z, zb - gap, top, top, _c2);
+          gb.faceZ(x + gap, xb - gap, z, top, ctx.base(z - sz) - 0.03, riser, true);
         }
       }
       const yF = (x, z) => ctx.base(z) + 0.08;
       for (const sg of [-1, 1]) {
-        for (let z = z0; z < z1 - 1e-6; z += 4) gl.ribbon(sg * 8.4, z, sg * 8.4, Math.min(z1, z + 4), 0.07, yF, 2.2, 0.9, 0.25);
+        for (let z = z0; z < z1 - 1e-6; z += sz) gl.ribbon(sg * 8.4, z, sg * 8.4, z + sz - gap, 0.07, yF, 2.2, 0.9, 0.25);
       }
       const k0 = Math.ceil((z0 - 6) / 12), k1 = Math.floor((z1 - 6 - 1e-6) / 12);
       for (let k = k0; k <= k1; k++) {
-        const cz = k * 12 + 6, r = 1.2;
+        const cz = k * 12 + 7.5, r = 1.2;
         const pts = [[-r, cz - r], [r, cz - r], [r, cz + r], [-r, cz + r], [-r, cz - r]];
         for (let i = 0; i < 4; i++) gl.ribbon(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 0.06, yF, 2.2, 0.9, 0.25);
       }
@@ -986,7 +987,13 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
   const flats = [];                   // { a, b, h }：[a, b] 内高度固定为 h，两侧 FLAT_RAMP 米平滑过渡
   const addFlat = (a, b) => { flats.push({ a, b, h: rawBase((a + b) / 2) - B0 }); };
   for (const [a0, b0] of opts.flat || []) addFlat(a0, b0);
+  const stairs = biome === 'castle';
   const base = (z) => {
+    if (stairs) {
+      let steps = Math.max(0, Math.floor(z / 3));
+      for (const { a, b } of flats) steps -= Math.max(0, Math.floor(Math.min(z, b) / 3) - Math.floor(a / 3));
+      return steps * 0.3;
+    }
     let h = (rawBase(z) - B0) * smooth(40, 300, z);
     for (const f of flats) {
       const d = z < f.a ? f.a - z : z > f.b ? z - f.b : 0;
@@ -995,7 +1002,8 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
     return h;
   };
   const sideFn = tb.side(noise);
-  const roadDip = tb.roadDip || 0;
+  // 台阶下方的地形网格会沿斜线插值，留出一级高度，避免穿过踏面。
+  const roadDip = stairs ? -0.31 : tb.roadDip || 0;
   const tH = (x, z) => {
     const ax = Math.abs(x);
     return base(z) + (ax <= FLAT ? roadDip : sideFn(x, z, ax));
@@ -1207,6 +1215,7 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
     const k0 = Math.floor(z0 / LANDMARK_STEP) - 1, k1 = Math.floor(z1 / LANDMARK_STEP) + 1;
     for (let k = Math.max(0, k0); k <= k1; k++) {
       const z = k * LANDMARK_STEP + 75 + (hash3(k, 11, 5, seed) - 0.5) * 50;
+      if (opts.castleFinish != null && z > opts.castleFinish - 40) continue;
       if (z >= z0 && z < z1) out.push({ x: 0, z, y: base(z), s: 1, ry: 0, b: 1 });
     }
     return out;
@@ -1320,7 +1329,9 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
 
   let disposed = false;
   const _focus = new THREE.Vector3();
+  const castleGate = opts.castleFinish != null ? buildCastleGate(root, base(opts.castleFinish), opts.castleFinish + 46) : null;
   const track = {
+    castleGate,
     biome,
     root,
     roadHalf: ROAD_HALF,
@@ -1337,9 +1348,10 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
       if (disposed) return;
       const f = _focus.set(focus ? focus.x : 0, focus ? focus.y : 0, focus ? focus.z : 0);
       ctx.timeU.value = t;
-      sky.position.set(f.x, 0, f.z);
+      const skyY = stairs ? base(f.z) : 0;
+      sky.position.set(f.x, skyY, f.z);
       followSun(f);
-      if (farGroup) farGroup.position.set(0, 0, f.z + (tb.farOffset || 0));
+      if (farGroup) farGroup.position.set(0, skyY, f.z + (tb.farOffset || 0));
       for (const p of ctx.pulse) p.mat.emissiveIntensity = p.base + p.amp * Math.sin(t * p.speed);
       for (const u of ctx.updaters) u(dt, t, f);
       // 流式生成：每次最多 1 块
@@ -1374,4 +1386,51 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
     },
   };
   return track;
+}
+
+// 终点门楼：石墙、垛口和旗帜合批，铁闸单独升降。
+function buildCastleGate(root, y, z) {
+  const gate = new THREE.Group();
+  gate.position.set(0, y, z);
+  root.add(gate);
+  const box = new THREE.BoxGeometry();
+  const stone = 0x655b57, trim = 0x968475, iron = 0x302a30;
+  const blocks = [];
+  const block = (color, x, h, d, w, height, depth) => blocks.push([color, x, h, d, w, height, depth]);
+  block(0x17131b, 0, 5, 12, 14, 12, 1);
+  block(stone, 0, 13, 5, 16, 6, 12);
+  block(trim, 0, 10.4, -1, 15, 0.8, 1);
+  block(trim, 0, 16, 0, 16, 0.6, 3);
+  for (let i = -3; i <= 3; i++) block(stone, i * 2, 17, 0, 1.2, 1.8, 2);
+  for (const side of [-1, 1]) {
+    const x = side * 11;
+    block(stone, side * 23, 5, 6, 18, 13, 5);
+    block(stone, x, 9, 3, 10, 21, 13);
+    block(trim, x, 19.5, 3, 11, 1, 14);
+    for (let i = -2; i <= 2; i++) block(stone, x + i * 2, 21, -3, 1.2, 2.2, 2);
+    block(0x971d26, x, 13, -3.6, 3.3, 10, 0.3);
+    block(0xffb344, x, 14, -3.8, 1, 3, 0.2);
+    for (let i = 0; i < 5; i++) block(trim, side * 6, 1 + i * 2, -1, 1.4, 1.9, 2);
+    const flame = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0xff9631 }));
+    flame.position.set(side * 7.5, 6, -4);
+    flame.scale.set(0.55, 2.4, 0.55);
+    gate.add(flame);
+  }
+  const walls = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial(), blocks.length);
+  blocks.forEach(([color, x, h, d, w, height, depth], i) => {
+    walls.setMatrixAt(i, new THREE.Matrix4().makeScale(w, height, depth).setPosition(x, h, d));
+    walls.setColorAt(i, new THREE.Color(color));
+  });
+  gate.add(walls);
+  const shutter = new THREE.Group();
+  shutter.position.y = 5;
+  gate.add(shutter);
+  for (const h of [0, -3.8, 3.8]) {
+    const panel = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: h ? trim : iron }));
+    panel.scale.set(12, h ? 0.5 : 10, h ? 0.9 : 0.6);
+    panel.position.y = h;
+    shutter.add(panel);
+  }
+  gate.shutter = shutter;
+  return gate;
 }

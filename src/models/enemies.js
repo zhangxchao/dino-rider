@@ -1793,6 +1793,7 @@ const BUILDERS = {
   goblin: buildGoblin,
   bat: buildBat,
   scorpion: buildScorpion,
+  venomHatchling: buildSpiderling,
   spiderling: buildSpiderling,
   skeleton: buildSkeleton,
   archer: buildArcher,
@@ -1857,7 +1858,7 @@ export function createEnemyModel(type, def) {
   const c = { def, color: def.color ?? 0x888888, base };
   const spec = build(c);
   const hover = def.flying ? (def.hover ?? 2.5) : 0;
-  const vary = 0.95 + Math.random() * 0.1;
+  const vary = type === 'venomHatchling' ? 1 : 0.95 + Math.random() * 0.1;
   const k = ((def.radius || spec.designR) / spec.designR) * vary;
   const top = measureTop(type, root, base, spec);
   base.scale.setScalar(k);

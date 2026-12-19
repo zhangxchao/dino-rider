@@ -647,7 +647,7 @@ export default {
       samurai: { name: '剣豪サムライ', desc: '赤備えの侍。刀から放つ三日月の剣気が、敵の列をまとめて斬り裂く。', bonusText: '近接ダメージ +10%、被ダメージ -5%', weapon: { name: '三日月剣気' } },
     },
     enemies: {
-      slime: { name: 'スライム' }, goblin: { name: 'ゴブリン' }, bat: { name: '吸血コウモリ' }, spiderling: { name: '毒グモ' }, scorpion: { name: '砂漠の大サソリ' },
+      slime: { name: 'スライム' }, goblin: { name: 'ゴブリン' }, bat: { name: '吸血コウモリ' }, venomHatchling: { name: '猛毒の子グモ' }, spiderling: { name: '毒グモ' }, scorpion: { name: '砂漠の大サソリ' },
       skeleton: { name: 'スケルトン戦士' }, archer: { name: 'スケルトン弓兵' }, wolf: { name: '氷原のオオカミ' }, yeti: { name: 'イエティ' },
       mushroom: { name: '毒胞子キノコ' }, wisp: { name: '鬼火' }, imp: { name: 'ファイアインプ' }, golem: { name: 'ロックゴーレム' },
       forestTitan: { name: '森のタイタン' }, iceTitan: { name: '氷雪のタイタン' }, radiantTitan: { name: '光輝のタイタン' },

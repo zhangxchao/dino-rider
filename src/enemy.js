@@ -392,6 +392,7 @@ export class Enemy {
           if (this.teleCd <= 0 && dz < 16 && dz > 2) this.teleport();
         }
       } else {
+        if (this.type === 'venomHatchling') vz = clamp((1 - dz) * 3, -sp, sp);
         const lat = (LATERAL[this.type] || 1.3) * this.slowMul;
         if (dz < 32) vx = clamp((pl.pos.x - this.pos.x) * 1.2, -lat, lat);
         // 扑击动作（伤害由碰撞结算）
@@ -637,7 +638,9 @@ export class Boss {
     this.hurt = 0; this.flashT = 0;
     this.alive = true; this.removed = false; this.deadT = 0; this.deathFx = 0;
     this.anim = { t: 0, move: 0, attack: -1, pattern: null, hurt: 0, dead: 0, phase: 1, burrow: type === 'sandworm' ? 1 : 0 };
-    this.introY = type === 'sandworm' ? 0 : -this.height - 1;
+    this.gate = type === 'chamberMech' ? game.track.castleGate : null;
+    if (this.gate) this.pos.z = this.gate.position.z + 6;
+    this.introY = this.gate || type === 'sandworm' ? 0 : -this.height - 1;
     this.bar = new THREE.Group();
     this.barT = 0;
     this.collideCd = 0;
@@ -726,11 +729,18 @@ export class Boss {
     if (this.state === 'intro') {
       this.stateT += dt;
       const k = Math.min(1, this.stateT / 2.2);
-      this.pos.z = damp(this.pos.z, pl.pos.z + this.anchorD, 2, dt);
+      if (this.gate) {
+        // 先升起闸门，再从门内走到战斗位置。
+        this.gate.shutter.position.y = 5 + 10 * Math.min(1, this.stateT / 0.65);
+        const walk = clamp((this.stateT - 0.35) / 1.9, 0, 1);
+        const start = this.gate.position.z + 6;
+        this.pos.z = start + (pl.pos.z + this.anchorD - start) * walk;
+        this.anim.move = walk > 0 && walk < 1 ? 1.65 : 0;
+      } else this.pos.z = damp(this.pos.z, pl.pos.z + this.anchorD, 2, dt);
       this.pos.y = g.heightAt(this.pos.x, this.pos.z);
       if (this.type === 'sandworm') this.anim.burrow = 1 - k;
-      else this.introY = -(this.height + 1) * (1 - (1 - Math.pow(1 - k, 3)));
-      if (k < 1 && Math.random() < 0.7) g.fx.dust.burst(this.pos, { count: 3, speed: 5, life: 1, size: 2, sizeEnd: 4, color: g.dustColor, alpha: 0.6, radius: this.radius, up: 3 });
+      else if (!this.gate) this.introY = -(this.height + 1) * Math.pow(1 - k, 3);
+      if (!this.gate && k < 1 && Math.random() < 0.7) g.fx.dust.burst(this.pos, { count: 3, speed: 5, life: 1, size: 2, sizeEnd: 4, color: g.dustColor, alpha: 0.6, radius: this.radius, up: 3 });
       if (this.stateT > 2.3 && !this.introRoar) {
         this.introRoar = true;
         this.anim.pattern = 'volley'; this.anim.attack = 0.5;
@@ -1689,12 +1699,11 @@ export class Boss {
       case 'brood':
         if (!P.fired && P.t > 0.8) {
           P.fired = true;
-          const n = 2 + ph;
+          const n = this.def.summonCount;
           const rh = g.track.roadHalf;
           for (let i = 0; i < n; i++) {
-            if (g.enemies.length > 18) break;
             const x = clamp(this.pos.x + (i - (n - 1) / 2) * 3.4 + rand(-0.8, 0.8), -rh + 1.5, rh - 1.5);
-            const e = g.spawnEnemy('spiderling', x, this.pos.z - this.radius - rand(3, 9));
+            const e = g.spawnEnemy(this.def.summon[0], x, this.pos.z - this.radius - rand(3, 9), { hp: 1, dmg: 1 });
             _v.set(e.pos.x, e.pos.y, e.pos.z);
             g.fx.sparks.burst(_v, { count: 12, speed: 5, life: 0.5, size: 0.8, color: 0xf0f0d0, color2: 0x9cff3a, up: 3 });
           }

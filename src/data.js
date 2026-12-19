@@ -368,6 +368,7 @@ export const ENEMIES = {
   golem:      { name: '岩石傀儡', hp: 260, dmg: 11, speed: 3.5, radius: 1.8, atkRange: 3.0, atkCd: 2.2, score: 60, coins: 8, color: 0x6a5a50 },
   mage:       { name: '暗影法师', hp: 90,  dmg: 7, speed: 4.5, radius: 0.8, atkCd: 2.4, score: 35, coins: 5, teleport: true, color: 0x6a2ab0,
                 ranged: { range: 26, speed: 24, kind: 'orb', color: 0xb04aff, homing: 1.5 } },
+  venomHatchling: { name: '剧毒幼蛛', hp: 300, dmg: 5, speed: 7, radius: 1.2, atkRange: 2, atkCd: 1, score: 14, coins: 2, color: 0x9956ab },
   // 剧毒小蛛：从树上垂丝落下，落地后原地蓄力喷毒雾——伤害按天灾算（15，同落石），不是普通小兵
   spiderling: { name: '剧毒小蛛', hp: 45, dmg: 30, speed: 0, radius: 0.6, atkCd: 2.6, score: 14, coins: 2, color: 0x3a3a2a,
                 drop: 14, mist: { radius: 4.2, windup: 0.8, poison: 3 } },
@@ -385,8 +386,8 @@ export const ENEMIES = {
 export const BOSSES = {
   // patterns：三个招式；skills：招式名（出招时在侧边提示）；anim：新招式借用模型已有的动作
   spider:     { name: '剧毒蛛后', title: '丛林之主',   hp: 11000, dmg: 16, speed: 6.5, radius: 3.2, height: 4,
-                patterns: ['web', 'pounce', 'brood'], summon: ['spiderling'],
-                skills: { web: '蛛网陷阱', pounce: '毒牙扑杀', brood: '蛛卵孵化' },
+                patterns: ['web', 'pounce', 'brood'], summon: ['venomHatchling'], summonCount: 5, arenaBaseAtk: 45,
+                skills: { web: '蛛网陷阱', pounce: '毒牙扑杀', brood: '召唤剧毒幼蛛' },
                 anim: { web: 'volley', pounce: 'slam', brood: 'summon' }, projColor: 0x9cff3a, color: 0x3a2a4a },
   sandworm:   { name: '沙海巨蠕', title: '沙漠吞噬者', hp: 4875, dmg: 22, speed: 7, radius: 3.0, height: 6,
                 patterns: ['burrow', 'quicksand', 'chargeBite'], summon: ['scorpion'],

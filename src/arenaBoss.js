@@ -168,9 +168,9 @@ const MOVE_DPS = {
   eruption: (B) => B * 1.1,
   spiral: (B) => B * 0.4 * 1.5,                   // 螺旋弹幕大约每秒扫中 1.5 发
   voidLance: (B) => B * 1.15,
-  scythe: (B) => B * 1.3,
-  sweep: (B) => B * 1.1,
-  blink: (B) => B * 1.4,
+  scythe: (B, def) => B * 1.3 + def.arenaBonus,
+  sweep: (B, def) => B * 1.1 + def.arenaBonus,
+  blink: (B, def) => B * 1.4 + def.arenaBonus,
   web: () => WEB_DMG,
   pounce: () => POUNCE_BITE * 3 + POUNCE_ORB,     // 三口 + 一颗毒球，不到 1 秒全部打完
   claw: (B, def) => B / def.clawCd,               // 泰坦之王的普通攻击：45 × 每秒 0.9 下
@@ -404,7 +404,7 @@ export function runMove(f, M, dt) {
             const rx = g.pos.x - M.p.x, rz = g.pos.z - M.p.z;
             if (Math.abs(rx * dx + rz * dz) < L / 2 && Math.abs(rx * dz - rz * dx) < W / 2 + g.radius * 0.6) {
               M.done[g.uid] = true;
-              g.takeHit(B * 1.3, f, { knock: 12, big: true });
+              g.takeHit(MOVE_DPS.scythe(B, f.info.def), f, { knock: 12, big: true });
             }
           }
         }
@@ -419,7 +419,7 @@ export function runMove(f, M, dt) {
       const waves = ice ? 2 : 1, first = ice ? 0.4 : M.windup, gap = 0.6;
       while (M.n < waves && t >= first + M.n * gap) {
         const m = mouth();
-        H.shot(f, { x: m.x, z: m.z, y: 0.9, angle: f.heading, speed: ice ? 17 : 24, dmg: B * (ice ? 1.0 : 1.1), life: 2.6, color: ice ? 0xbfeaff : col, wall: ice ? 9 : 13, o: { knock: 10, big: true } });
+        H.shot(f, { x: m.x, z: m.z, y: 0.9, angle: f.heading, speed: ice ? 17 : 24, dmg: ice ? B : MOVE_DPS.sweep(B, f.info.def), life: 2.6, color: ice ? 0xbfeaff : col, wall: ice ? 9 : 13, o: { knock: 10, big: true } });
         M.n++;
       }
       break;
@@ -440,7 +440,7 @@ export function runMove(f, M, dt) {
       faceTg();
       if (t >= M.windup && once('hit')) {
         const p = mouth();
-        hitRing({ x: p.x + Math.sin(f.heading) * 1.5, z: p.z + Math.cos(f.heading) * 1.5 }, 4.2, B * 1.4, { knock: 14 }, 0xc8ff80);
+        hitRing({ x: p.x + Math.sin(f.heading) * 1.5, z: p.z + Math.cos(f.heading) * 1.5 }, 4.2, MOVE_DPS.blink(B, f.info.def), { knock: 14 }, 0xc8ff80);
       }
       break;
     }

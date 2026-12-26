@@ -57,7 +57,7 @@ export function creatureInfo(id) {
     // 泰坦之王：普通攻击就是它的巨爪（45，每秒 0.9 下），甩尾按固定 5 秒一次
     if (b.king) return { id, kind: 'titan', boss: true, def: b, name: b.name, hp: b.hp, atk: b.dmg, dfn: 0, speed: b.speed, reach: b.radius + 2.6, atkCd: b.clawCd, canBoost: false };
     const summon = b.patterns.find((name) => name === 'summon' || name === 'brood');
-    const atk = (b.arenaBaseAtk ?? b.dmg * 2) + (summon ? moveDps(b, summon) : 0);
+    const atk = (b.arenaBaseAtk ?? b.dmg * 2) + (b.arenaBonus || 0) + (summon ? moveDps(b, summon) : 0);
     return { id, kind: 'boss', boss: true, def: b, name: b.name, hp: b.hp, atk, dfn: 0, speed: b.speed, reach: b.radius + 1.2, atkCd: 1.5, canBoost: false };
   }
   const e = ENEMIES[id];
@@ -819,6 +819,9 @@ export class Arena {
     // 弯道着色器的全局参数默认不是 0（Vector4 的 w 默认 1），竞技场很宽，必须显式关掉弯曲，否则整个场景会被扭歪
     updateBend(0, 0);
     this.world = createWorld('colosseum', this.scene, { quality: app.quality });
+    this.oldClipping = app.renderer.localClippingEnabled;
+    app.renderer.localClippingEnabled = true;
+    this.overhead = false;
     this.R = R;
     this.fx = new Fx(this.scene);
     this.haz = new Hazards(this);
@@ -865,6 +868,7 @@ export class Arena {
           <div class="ar-ctl">
             <button class="btn small ar-stop">⏸ ${t('arena.stop')}</button>
             <button class="btn small ghost ar-swap">🔄 ${t('arena.change')}</button>
+            <button class="btn small ghost ar-view" aria-pressed="false">🎥 ${t('arena.view')}</button>
             <button class="btn small ghost ar-exit">☰ ${t('arena.menu')}</button>
           </div>
           <div class="ar-stopped hidden"></div>
@@ -891,6 +895,12 @@ export class Arena {
     this.elSwap = hud.querySelector('.ar-swap');
     this.elStopped = hud.querySelector('.ar-stopped');
     hud.querySelector('.ar-exit').addEventListener('click', () => this.togglePause(true));
+    const view = hud.querySelector('.ar-view');
+    view.addEventListener('click', () => {
+      this.overhead = !this.overhead;
+      view.classList.toggle('on', this.overhead);
+      view.setAttribute('aria-pressed', String(this.overhead));
+    });
     this.elStop.addEventListener('click', () => this.setStopped(!this.stopped));
     this.elSwap.addEventListener('click', () => this.setChanging(!this.changing));
   }
@@ -1138,7 +1148,9 @@ export class Arena {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     const ext = Math.max((maxX - minX) / Math.max(0.7, aspect * 0.9), (maxZ - minZ) * 1.3);
     const dist = clamp(ext * 0.95 + 21, 28, 64) * (aspect < 1 ? 1.35 : 1);
-    const want = _a.set(cx * 0.7, dist * 0.62, cz + dist * 0.92);
+    const want = this.overhead
+      ? _a.set(cx, dist * 1.12, cz + dist * 0.16)
+      : _a.set(cx * 0.7, dist * 0.62, cz + dist * 0.92);
     this.camPos.x = damp(this.camPos.x, want.x, 2.2, dt);
     this.camPos.y = damp(this.camPos.y, want.y, 2.2, dt);
     this.camPos.z = damp(this.camPos.z, want.z, 2.2, dt);
@@ -1152,6 +1164,10 @@ export class Arena {
       this.camera.position.y += (Math.random() - 0.5) * this.shakeT * 1.2;
     }
     this.camera.lookAt(this.camLook);
+    // 在圆场切线内侧剖开近处的看台，给凸出的门框、旗帜也留出余量。
+    const { x, z } = this.camera.position;
+    const radius = Math.max(1, Math.hypot(x, z));
+    this.world.standClip.setComponents(-x / radius, 0, -z / radius, (R - 3) ** 2 / radius);
   }
 
   updateHud() {
@@ -1175,6 +1191,7 @@ export class Arena {
     this.floats.clear();
     this.haz.dispose();
     this.fx.dispose();
+    this.app.renderer.localClippingEnabled = this.oldClipping;
     this.world.dispose();
     this.hud.remove();
     document.body.classList.remove('arena-on');

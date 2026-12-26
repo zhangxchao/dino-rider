@@ -385,7 +385,7 @@ export const ENEMIES = {
 // ---------------------------------------------------------------------
 export const BOSSES = {
   // patterns：三个招式；skills：招式名（出招时在侧边提示）；anim：新招式借用模型已有的动作
-  spider:     { name: '剧毒蛛后', title: '丛林之主',   hp: 11000, dmg: 16, speed: 6.5, radius: 3.2, height: 4,
+  spider:     { name: '剧毒蛛后', title: '丛林之主',   hp: 10000, bossHpScale: 1, dmg: 16, speed: 6.5, radius: 3.2, height: 4,
                 patterns: ['web', 'pounce', 'brood'], summon: ['venomHatchling'], summonCount: 5, arenaBaseAtk: 45,
                 skills: { web: '蛛网陷阱', pounce: '毒牙扑杀', brood: '召唤剧毒幼蛛' },
                 anim: { web: 'volley', pounce: 'slam', brood: 'summon' }, projColor: 0x9cff3a, color: 0x3a2a4a },
@@ -409,7 +409,7 @@ export const BOSSES = {
                 patterns: ['spiral', 'summon', 'voidLance'], summon: ['skeleton', 'mage', 'darkKnight'],
                 skills: { spiral: '暗影螺旋', summon: '亡灵召唤', voidLance: '虚空裂隙' },
                 anim: { spiral: 'barrage', voidLance: 'meteor' }, projColor: 0xb04aff, color: 0x1a1024, phases: 3 },
-  mantis:     { name: '螳螂王', title: '虫巢之主', hp: 11250, dmg: 34, speed: 7.5, radius: 3.2, height: 7.5,
+  mantis:     { name: '螳螂王', title: '虫巢之主', hp: 11250, arenaBonus: 20, dmg: 34, speed: 7.5, radius: 3.2, height: 7.5,
                 patterns: ['scythe', 'sweep', 'blink'], summon: ['scorpion', 'bat'],
                 skills: { scythe: '十字斩', sweep: '镰刃波', blink: '瞬移突袭' },
                 projColor: 0x9cff3a, color: 0x5a9a3a, phases: 3 },

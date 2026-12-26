@@ -496,6 +496,9 @@ export class UI {
   // ------------------------------------------------------------------
   build_shop() {
     const thumbs = this.app.thumbs || { dino: {}, rider: {} };
+    const prizes = [0, 5, 10, 20, 30, 40, 50, 60];
+    const cost = 20;
+    let angle = 0, result = '';
     let lastDraw = null;               // 刚抽到的卡（显示在卡牌区下面）
     const stars = (id) => `<span class="stars s${DINO_RANK[id].stars}">${'★'.repeat(DINO_RANK[id].stars)}</span>`;
     const cardCell = (id, n, fresh) => {
@@ -524,6 +527,20 @@ export class UI {
       const bagN = gemBagTotal(save.gems);
       const totalCards = Object.values(save.cards).reduce((a, b) => a + b, 0);
       list.innerHTML = `
+        <section class="lucky">
+          <div class="wheel-frame">
+            <div class="wheel" style="transform:rotate(${angle}deg)">
+              ${prizes.map((v, i) => `<b style="transform:rotate(${i * 45}deg)">+${v}</b>`).join('')}
+            </div>
+          </div>
+          <div>
+            <h3>${t('wheel.title')}</h3>
+            <small>${t('wheel.note')}</small>
+            <button class="btn small" data-spin ${save.coins < cost ? 'disabled' : ''}>${t('wheel.spin')} · <i class="coin-ico"></i> ${cost}</button>
+            <div role="status">${result}</div>
+            ${save.coins < cost ? `<small>${t('skin.need', { n: cost - save.coins })}</small>` : ''}
+          </div>
+        </section>
         <h3 class="mall-h">🃏 ${t('mall.cards')} <small>${t('mall.cardNote', { pct: Math.round(CARD.hp * 100) })}</small></h3>
         <div class="mall-packs">${CARD_PACKS.map((pk) => `
           <div class="card-pack">
@@ -558,6 +575,30 @@ export class UI {
         }).join('')}</div>
         <p class="mall-msg">${msg}</p>
         <p style="color:var(--muted);font-size:12.5px">${t('mall.hint')}</p>`;
+      list.querySelector('[data-spin]').addEventListener('click', async () => {
+        if (list.inert || save.coins < cost) return;
+        list.inert = true;
+        const index = Math.floor(Math.random() * prizes.length);
+        const prize = prizes[index], net = prize - cost;
+        // 一次写入扣费和奖励，动画期间离开也不会丢失或重复结算。
+        save.coins += net;
+        persist();
+        n.querySelector('.coin-pill span').textContent = save.coins - prize;
+        list.querySelector('[role=status]').textContent = '…';
+        const from = angle;
+        angle = (360 - index * 45) % 360;
+        const wheel = list.querySelector('.wheel');
+        if (wheel.animate && !save.settings.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const spin = wheel.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${1440 + angle}deg)` }],
+            { duration: 2600, easing: 'cubic-bezier(.12,.56,.15,1)' });
+          await spin.finished.catch(() => {});
+        }
+        list.inert = false;
+        if (!n.isConnected) return;
+        result = t('wheel.result', { n: prize, net: net > 0 ? '+' + net : net });
+        render();
+        this.app.audio.play('buy');
+      });
       list.querySelectorAll('[data-card]').forEach((b) => b.addEventListener('click', () => {
         const pk = CARD_PACKS.find((x) => x.id === b.dataset.card);
         if (save.coins < pk.price) { this.app.audio.play('error'); render(t('skin.need', { n: pk.price - save.coins })); return; }

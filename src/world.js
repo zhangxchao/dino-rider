@@ -1776,6 +1776,19 @@ function buildCitadel(ctx) {
     }
   }
   P.push(part(new THREE.BoxGeometry(110, 22, 10), 0x100c1a, T(0, 11, 14)));
+  if (ctx.stairEnd) {
+    // 面向阶梯的城门、垛口和发光拱券，与主堡合批。
+    for (let x = -52; x <= 52; x += 4) {
+      P.push(part(new THREE.BoxGeometry(2.5, 3, 3), 0x392c32, T(x, 23, 17)));
+    }
+    P.push(part(new THREE.BoxGeometry(13, 11, 1), 0x08060a, T(0, 5.5, 20)));
+    P.push(part(new THREE.CircleGeometry(6.5, 20, 0, Math.PI), 0x08060a, T(0, 11, 20.5)));
+    Wn.push(part(new THREE.TorusGeometry(6.5, .48, 6, 24, Math.PI), 0xffffff, T(0, 11, 21)));
+    for (const side of [-1, 1]) {
+      Wn.push(part(new THREE.BoxGeometry(.96, 11, 1), 0xffffff, T(side * 6.5, 5.5, 21)));
+      P.push(part(new THREE.BoxGeometry(4, 26, 5), 0x46353b, T(side * 10, 13, 19)));
+    }
+  }
   const m = new THREE.Mesh(merge(P), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, fog: false }));
   m.position.set(cx, -6, cz);
   m.rotation.y = 0.6;
@@ -1897,6 +1910,7 @@ function buildColosseum(ctx) {
   const seg = hi ? 72 : 40;
   const add = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; root.add(o); return o; };
 
+  const standStart = root.children.length;
   // 阶梯看台：一次旋转成型（8 级台阶），底下是 3.4 米高的护墙
   const STEPS = 8, RUN = 2.6, RISE = 1.55, WALL = 3.4;
   const prof = [new THREE.Vector2(R, 0), new THREE.Vector2(R, WALL)];
@@ -2116,6 +2130,12 @@ function buildColosseum(ctx) {
     for (const m of parts) m.instanceMatrix.needsUpdate = true;
   });
 
+  // 只裁切看台和大门，不影响沙地、战士和技能。
+  ctx.standClip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 20);
+  for (const part of root.children.slice(standStart)) {
+    part.traverse(o => { if (o.isMesh) o.material.clippingPlanes = [ctx.standClip]; });
+  }
+
   // 沙地：自己铺一块平整的圆形沙地（地形网格有细微起伏，会让地面标记断断续续），再画几圈标记
   const sand = new THREE.Mesh(new THREE.CircleGeometry(R + 0.2, seg), new THREE.MeshStandardMaterial({ color: 0xe0c286, roughness: 1, flatShading: true }));
   sand.rotation.x = -Math.PI / 2; sand.position.y = 0.3; sand.receiveShadow = true;
@@ -2232,6 +2252,7 @@ export function createWorld(biome = 'jungle', scene, opts = {}) {
   let disposed = false;
   const _focus = new THREE.Vector3();
   const world = {
+    standClip: ctx.standClip,
     biome,
     root,
     heightAt: ctx.heightAt,

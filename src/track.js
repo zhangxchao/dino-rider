@@ -898,7 +898,45 @@ const TB = {
   };
 }
 
-// ============================== 密室城堡（克隆暗影要塞：灰色石板路、橙色火光符文、红色旗帜） ==============================
+// 密室城堡：直立的踏步和石墙共用道路网格，角色在每级末端平滑抬脚。
+const TREAD = 2, RISE = 0.3, FLIGHT = 12, STEPS = 8;
+function castleStairs(ctx, gb, gl, z0, z1) {
+  const stone = [0x635f68, 0x56535b, 0x736c67, 0x514c52].map(v => col(v));
+  const edge = col(0x39313b), trim = col(0xa08660), fire = col(0xff9c37);
+  for (let z = z0; z < z1; z += TREAD) {
+    const end = z + TREAD, y = ctx.base(z), next = ctx.base(end);
+    gb.quad(-10, 10, z, end, y, y, edge);
+    for (let x = -9; x < 9; x += 3) {
+      const tile = stone[Math.floor(hash3(x, z, 5, ctx.seed) * stone.length)];
+      gb.quad(x + .035, x + 2.965, z + .03, end - .04, y + .025, y + .025, tile);
+    }
+    if (next > y) {
+      gb.faceZ(-10, 10, end, next - .045, y, edge, true);
+      gb.faceZ(-9, 9, end, next, next - .045, trim, true);
+    }
+    for (const side of [-1, 1]) {
+      const x = side * 8.55;
+      gl.quad(x - .07, x + .07, z, end, y + .04, y + .04, fire);
+      if (z >= ctx.stairEnd) continue;
+      // 错缝砌石、扶壁与嵌入墙中的火光。靠近顶端时走廊敞开。
+      const wall = side * 10;
+      gb.faceX(wall, z, end, y + 13, next + 13, y - .5, next - .5, edge, side);
+      for (let row = 0; row < 8; row++) {
+        const a = z + row % 2, b = a + 1.95, h = ctx.base(a) + row * 1.6;
+        gb.faceX(side * 9.94, a, b, h + 1.55, h + 1.55, h, h, stone[(row + Math.floor(z / TREAD)) & 3], side);
+      }
+      if (z % 12 === 0) {
+        const left = side < 0 ? -10 : 9.25;
+        gb.faceZ(left, left + .75, z, y + 13, y, trim, true);
+        gb.faceX(side * 9.25, z, z + .85, y + 13, y + 13, y, y, edge, side);
+        gl.faceZ(left + .22, left + .53, z - .03, y + 4.6, y + 2.6, fire, true);
+        gl.faceX(side * 9.22, z + .25, z + .6, y + 4.6, y + 4.6, y + 2.6, y + 2.6, fire, side);
+        if (side === 1 && z >= 12) gb.faceZ(-10, 10, z, y + 13, y + 12, edge, true);
+      }
+    }
+  }
+}
+
 {
   TB.castle = {
     ...TB.shadow,
@@ -912,6 +950,7 @@ const TB = {
       };
     },
     road(ctx, gb, gl, z0, z1) {
+      if (ctx.stairEnd) return castleStairs(ctx, gb, gl, z0, z1);
       // 大块灰石板 + 两侧橙色火光线 + 每 12 米一块方形机关压板
       const tiles = [col(0x5a544e), col(0x645d56), col(0x4e4844), col(0x6a625a)];
       const sz = 3, gap = 0.055, riser = col(0x393330);
@@ -988,8 +1027,15 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
   const addFlat = (a, b) => { flats.push({ a, b, h: rawBase((a + b) / 2) - B0 }); };
   for (const [a0, b0] of opts.flat || []) addFlat(a0, b0);
   const stairs = biome === 'castle';
+  const stairEnd = biome === 'castle' && Number.isFinite(opts.summit) ? flats[0]?.a : 0;
   const base = (z) => {
-    if (stairs) {
+    if (stairEnd) {
+      const d = clamp(z, 0, stairEnd);
+      // 每段八级台阶，然后留四级长度的休息平台。
+      const step = Math.floor(d / TREAD);
+      const rise = Math.min(STEPS, step % FLIGHT + smooth(TREAD - .9, TREAD, d % TREAD));
+      return RISE * (Math.floor(step / FLIGHT) * STEPS + rise);
+    } else if (stairs) {
       let steps = Math.max(0, Math.floor(z / 3));
       for (const { a, b } of flats) steps -= Math.max(0, Math.floor(Math.min(z, b) / 3) - Math.floor(a / 3));
       return steps * 0.3;
@@ -1003,7 +1049,7 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
   };
   const sideFn = tb.side(noise);
   // 台阶下方的地形网格会沿斜线插值，留出一级高度，避免穿过踏面。
-  const roadDip = stairs ? -0.31 : tb.roadDip || 0;
+  const roadDip = stairEnd ? -2 * RISE : stairs ? -0.31 : tb.roadDip || 0;
   const tH = (x, z) => {
     const ax = Math.abs(x);
     return base(z) + (ax <= FLAT ? roadDip : sideFn(x, z, ax));
@@ -1037,7 +1083,7 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
 
   const ctx = {
     biome, hi, seed, root, cfg: tb,
-    rand: prand, noise, base, heightAt,
+    rand: prand, noise, base, heightAt, stairEnd,
     updaters: [], pulse: [], extraMats: [],
     timeU: { value: 0 },
     sprite: makeSprite(64),
@@ -1102,6 +1148,16 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
     farGroup.scale.setScalar(tb.farScale ?? 1);
     root.add(farGroup);
     tb.far({ ...ctx, root: farGroup });
+    if (stairEnd) {
+      farGroup.rotation.y = 0;
+      farGroup.position.set(0, base(stairEnd), opts.summit + 96);
+      farGroup.scale.setScalar(.51);
+      for (const tower of farGroup.children) {
+        tower.position.set(0, -1, 0);
+        tower.rotation.y = Math.PI;
+        tower.material.fog = true;
+      }
+    }
   }
 
   // —— 装饰（环形槽位） ——
@@ -1351,7 +1407,7 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
       const skyY = stairs ? base(f.z) : 0;
       sky.position.set(f.x, skyY, f.z);
       followSun(f);
-      if (farGroup) farGroup.position.set(0, skyY, f.z + (tb.farOffset || 0));
+      if (farGroup && !stairEnd) farGroup.position.set(0, skyY, f.z + (tb.farOffset || 0));
       for (const p of ctx.pulse) p.mat.emissiveIntensity = p.base + p.amp * Math.sin(t * p.speed);
       for (const u of ctx.updaters) u(dt, t, f);
       // 流式生成：每次最多 1 块

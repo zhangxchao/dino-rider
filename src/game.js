@@ -263,7 +263,7 @@ export class Game {
     this.quality = save.settings.quality;
     // 首领战场压平：普通关卡在终点，无尽模式在每只首领出现处（后续由 addFlat 追加）
     const bossZ = this.endless ? ENDLESS_BOSS_EVERY : this.length;
-    this.track = createTrack(this.biome, this.scene, { quality: this.quality, mobile: app.mobile, castleFinish: this.level?.boss === 'chamberMech' ? bossZ : null, flat: [[bossZ - 40, bossZ + 140]] });
+    this.track = createTrack(this.biome, this.scene, { quality: this.quality, mobile: app.mobile, summit: this.length, castleFinish: this.level?.boss === 'chamberMech' ? bossZ : null, flat: [[bossZ - 40, bossZ + 140]] });
     setBendProfile(this.biome);
     updateBend(0, 1);
     // 环境贴图（天空渐变 + 太阳），给所有标准材质加上环境光和高光反射
@@ -710,7 +710,7 @@ export class Game {
     this.hazards.clearZones();
     this.tele.clear();
     // 宠物模式的首领血量就是「恐龙血量 + 黑化宝石 800」，难度只决定是几星恐龙
-    this.boss = new Boss(this, type, 0, p.pos.z + 30, this.petMode ? { hp: 1, dmg: 1 } : { hp: mul.hp * this.diff.boss * BALANCE.bossHp, dmg: mul.dmg * this.diff.bossDmg * BALANCE.bossDmg });
+    this.boss = new Boss(this, type, 0, p.pos.z + 30, this.petMode ? { hp: 1, dmg: 1 } : { hp: mul.hp * this.diff.boss * (BOSSES[type].bossHpScale ?? BALANCE.bossHp), dmg: mul.dmg * this.diff.bossDmg * BALANCE.bossDmg });
     this.enemies.push(this.boss);
     this.hud.showBoss(this.boss);
     this.audio.startMusic('boss');

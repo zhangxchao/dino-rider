@@ -852,3 +852,56 @@ body.arena-on #touch .tpause { display: none; }
 }
 .wheel b { position: absolute; inset: 10% 0; font-size: 16px; color: white; text-shadow: 0 1px 3px #301729; }
 .wheel::after { content: '★'; position: absolute; inset: 39%; display: grid; place-items: center; border-radius: 50%; background: #ffe69a; color: #8c491a; }
+
+/* 斗兽场：车轮战样式 */
+.ar-ord, .ar-card .ord { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 900; background: rgba(255,213,74,.2); color: var(--gold); vertical-align: 1px; }
+.ar-col h3 .ar-hint { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+.ar-team b .ar-sub { font-size: 12px; font-weight: 700; color: var(--gold); letter-spacing: 0; opacity: .9; }
+.ar-card.fighting { box-shadow: 0 0 0 1px rgba(255,213,74,.65), 0 0 14px rgba(255,213,74,.25); background: rgba(12,16,26,.85); }
+.ar-card.waiting { opacity: .68; }
+.ar-card.waiting .hp i { opacity: .5; }
+.ar-card .hpn { font-variant-numeric: tabular-nums; color: #ffe8a8; }
+
+/* 设置与操作说明合并标签 */
+.set-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+.set-tabs .tab { flex: 1; text-align: center; padding: 9px 14px; font-size: 15px; }
+
+/* ============ 恐龙研究院 & 恐龙大融合 ============ */
+#s-research .tabs { display: flex; gap: 8px; }
+#s-research .grid-panel { position: absolute; left: 18px; top: 76px; bottom: 18px; width: min(430px, 40vw); padding: 14px; overflow-y: auto; }
+#s-research .info-panel { position: absolute; right: 18px; top: 76px; bottom: 18px; width: min(400px, 35vw); padding: 18px 20px; overflow-y: auto; }
+#s-research .preview-name { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); text-align: center; pointer-events: none; max-width: 34vw; }
+#s-research .preview-name .a { font-size: 28px; font-weight: 900; text-shadow: 0 3px 12px rgba(0,0,0,.9); }
+#s-research .preview-name .b { font-size: 14px; color: #ffe0a0; text-shadow: 0 2px 8px rgba(0,0,0,.9); margin-top: 2px; }
+.res-bio { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.res-bio .bio-cell { padding: 10px 12px; border-radius: 12px; background: rgba(255,213,74,.1); border: 1px solid rgba(255,213,74,.28); text-align: center; }
+.res-bio .bio-cell span { display: block; font-size: 12px; color: var(--muted); font-weight: 700; }
+.res-bio .bio-cell b { display: block; font-size: 20px; font-weight: 900; color: var(--gold); margin-top: 2px; }
+.res-bio .bio-cell small { display: block; font-size: 11px; color: #ffd98a; opacity: .85; margin-top: 2px; }
+.res-section { margin-top: 12px; }
+.res-section .rs-t { font-size: 13px; font-weight: 900; color: var(--muted); letter-spacing: .05em; margin-bottom: 6px; }
+.res-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.rtag { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 800; }
+.rtag.atk { background: rgba(79,201,255,.16); color: #8fdcff; border: 1px solid rgba(79,201,255,.32); }
+.rtag.food { background: rgba(98,227,127,.14); color: #9cf0ad; border: 1px solid rgba(98,227,127,.3); }
+.rtag.trait { background: rgba(192,132,252,.14); color: #dfb6ff; border: 1px solid rgba(192,132,252,.3); }
+.rtag.parent { background: rgba(255,185,56,.18); color: #ffd778; border: 1px solid rgba(255,185,56,.35); }
+.res-notes { display: flex; flex-direction: column; gap: 6px; }
+.res-notes .rnote { padding: 7px 10px; border-radius: 10px; font-size: 12px; line-height: 1.5; background: rgba(255,255,255,.06); border-left: 3px solid var(--accent); color: #efe8d8; }
+.res-notes .rnote.alt { border-left-color: #8fdcff; color: #cdeeff; background: rgba(79,201,255,.08); }
+.fuse-tray { padding: 10px; margin-bottom: 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,213,74,.25); }
+.fslots { display: flex; align-items: center; gap: 6px; }
+.fplus { color: var(--muted); font-weight: 900; font-size: 14px; flex: none; }
+.fslot { flex: 1; min-width: 0; height: 68px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; position: relative; }
+.fslot.empty { border: 1.5px dashed rgba(255,255,255,.22); color: var(--muted); font-size: 11px; }
+.fslot.filled { cursor: pointer; background: rgba(255,185,56,.14); border: 1.5px solid var(--accent); }
+.fslot.filled img { width: 38px; height: 38px; object-fit: contain; }
+.fslot.filled b { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fslot.filled i { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 11px; opacity: .7; }
+.factions { display: flex; gap: 6px; margin-top: 8px; }
+.factions .btn { flex: 1; padding: 7px 10px; font-size: 13px; }
+.card .fnum { position: absolute; top: 4px; left: 5px; z-index: 2; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 50%; background: var(--accent); color: #2b1600; font-size: 12px; font-weight: 900; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+@media (max-width: 900px) {
+  #s-research .grid-panel { width: 46vw; top: 70px; }
+  #s-research .info-panel { width: 46vw; top: 70px; }
+}

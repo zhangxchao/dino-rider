@@ -810,10 +810,11 @@ function turnTo(cur, target, step) {
 //  竞技场
 // ---------------------------------------------------------------------
 export class Arena {
-  /** cfg = { mode: 'duel'|'team', control: null|'A'|'B', A: [{id, boost}], B: [...] } */
+  /** cfg = { mode: 'duel'|'team'|'relay', control: null|'A'|'B', A: [{id, boost}], B: [...] } */
   constructor(app, cfg) {
     this.app = app;
     this.cfg = cfg;
+    this.relay = cfg.mode === 'relay';
     this.scene = app.scene;
     this.camera = app.camera;
     // 弯道着色器的全局参数默认不是 0（Vector4 的 w 默认 1），竞技场很宽，必须显式关掉弯曲，否则整个场景会被扭歪
@@ -828,15 +829,31 @@ export class Arena {
     this.floats = new FloatingText(app.fxLayer);
     this.fighters = [];
     this.teams = { A: [], B: [] };
-    for (const team of ['A', 'B']) {
-      const list = cfg[team].slice(0, cfg.mode === 'duel' ? 1 : TEAM_MAX);
-      list.forEach((slot, i) => {
-        const f = new Fighter(this, slot, team, i, list.length);
+    if (this.relay) {
+      this.roster = { A: cfg.A.slice(0, TEAM_MAX), B: cfg.B.slice(0, TEAM_MAX) };
+      this.relayIdx = { A: 0, B: 0 };
+      this.active = { A: null, B: null };
+      this.relayPending = false;
+      this.relayWait = 0;
+      for (const team of ['A', 'B']) {
+        const f = new Fighter(this, this.roster[team][0], team, 0, 1);
+        f.rosterIdx = 0;
         this.fighters.push(f);
         this.teams[team].push(f);
-      });
+        this.active[team] = f;
+      }
+      if (cfg.control && this.active[cfg.control]) this.active[cfg.control].controlled = true;
+    } else {
+      for (const team of ['A', 'B']) {
+        const list = cfg[team].slice(0, cfg.mode === 'duel' ? 1 : TEAM_MAX);
+        list.forEach((slot, i) => {
+          const f = new Fighter(this, slot, team, i, list.length);
+          this.fighters.push(f);
+          this.teams[team].push(f);
+        });
+      }
+      if (cfg.mode === 'duel' && cfg.control) this.teams[cfg.control][0].controlled = true;
     }
-    if (cfg.mode === 'duel' && cfg.control) this.teams[cfg.control][0].controlled = true;
     this.t = 0;
     this.time = 0;
     this.over = false; this.overT = 0;
@@ -861,9 +878,18 @@ export class Arena {
     const hud = document.createElement('div');
     hud.id = 'arena-hud';
     const card = (f) => `<div class="ar-card" data-f="${f.team}${this.fighters.indexOf(f)}">${this.cardInner(f)}</div>`;
+    const teamCards = (team) => {
+      if (!this.relay) return this.teams[team].map(card).join('');
+      return this.roster[team].map((slot, i) => {
+        const f = i === this.relayIdx[team] ? this.active[team] : null;
+        const cls = f ? 'fighting' : i > this.relayIdx[team] ? 'waiting' : 'dead';
+        return `<div class="ar-card ${cls}" data-f="${team}${i}">${f ? this.cardInner(f, i) : this.benchCardInner(slot, i)}</div>`;
+      }).join('');
+    };
+    const isCtl = (this.cfg.mode === 'duel' || this.relay) && this.cfg.control;
     hud.innerHTML = `
       <div class="ar-top">
-        <div class="ar-team a"><b>${t('arena.teamA')}</b><div class="ar-cards">${this.teams.A.map(card).join('')}</div></div>
+        <div class="ar-team a"><b>${t('arena.teamA')}${this.relay ? ` <small class="ar-sub">${t('arena.relay')}</small>` : ''}</b><div class="ar-cards">${teamCards('A')}</div></div>
         <div class="ar-mid"><div class="ar-time">0:00</div>
           <div class="ar-ctl">
             <button class="btn small ar-stop">⏸ ${t('arena.stop')}</button>
@@ -873,10 +899,10 @@ export class Arena {
           </div>
           <div class="ar-stopped hidden"></div>
         </div>
-        <div class="ar-team b"><b>${t('arena.teamB')}</b><div class="ar-cards">${this.teams.B.map(card).join('')}</div></div>
+        <div class="ar-team b"><b>${this.relay ? `<small class="ar-sub">${t('arena.relay')}</small> ` : ''}${t('arena.teamB')}</b><div class="ar-cards">${teamCards('B')}</div></div>
       </div>
       <div class="ar-msg"></div>
-      ${input.isTouch ? '' : `<div class="ar-help">${this.cfg.mode === 'duel' && this.cfg.control ? t('arena.help') : t('arena.helpAi')}</div>`}
+      ${input.isTouch ? '' : `<div class="ar-help">${isCtl ? t('arena.help') : t('arena.helpAi')}</div>`}
       <div class="ar-overlay"></div>
       <div class="ar-pick hidden"></div>`;
     document.body.appendChild(hud);
@@ -905,12 +931,20 @@ export class Arena {
     this.elSwap.addEventListener('click', () => this.setChanging(!this.changing));
   }
 
-  cardInner(f) {
+  cardInner(f, orderIdx = null) {
     const rate = (1 / f.atkCd0).toFixed(2).replace(/\.?0+$/, '');
-    return `<div class="nm">${f.controlled ? '🎮 ' : ''}${f.name}<span class="rt">⚔️ ${t('stat.atkRate')} ${rate}${t('stat.perSec')}</span></div>
+    const ord = orderIdx != null ? `<span class="ord">#${orderIdx + 1}</span>` : '';
+    const hpNum = this.relay ? `<span class="hpn">${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}</span>` : '';
+    return `<div class="nm">${ord}${f.controlled ? '🎮 ' : ''}${f.name}<span class="rt">${hpNum || `⚔️ ${t('stat.atkRate')} ${rate}${t('stat.perSec')}`}</span></div>
         ${f.kind === 'boss' ? this.movesHtml(f.info.def) : ''}
         <div class="hp"><i></i></div>
         ${f.canAwaken || f.canUlt ? '<div class="fv"><i></i></div>' : ''}`;
+  }
+
+  benchCardInner(slot, orderIdx) {
+    const info = creatureInfo(slot.id);
+    return `<div class="nm"><span class="ord">#${orderIdx + 1}</span>${info ? info.name : slot.id}<span class="rt">${t('arena.waiting')}</span></div>
+        <div class="hp"><i style="width:100%"></i></div>`;
   }
 
   /** 首领卡片：每一招每秒能打出的伤害（召唤按整批计算） */
@@ -923,7 +957,7 @@ export class Arena {
     return list.length ? `<div class="mv">${list.join('')}</div>` : '';
   }
 
-  bindCard(c) { this.elCards[c.dataset.f] = { hp: c.querySelector('.hp i'), fv: c.querySelector('.fv i'), root: c }; }
+  bindCard(c) { this.elCards[c.dataset.f] = { hp: c.querySelector('.hp i'), fv: c.querySelector('.fv i'), hpn: c.querySelector('.hpn'), root: c }; }
 
   // ------------------------------------------------------------------
   //  停止 / 更换
@@ -954,6 +988,21 @@ export class Arena {
 
   onCardClick(key) {
     if (!this.changing || this.over) return;
+    if (this.relay) {
+      const team = key[0], ri = +key.slice(1);
+      if (ri < this.relayIdx[team]) return; // 已经退场的不能换
+      const slot = this.roster[team][ri];
+      if (!slot) return;
+      const curInfo = creatureInfo(slot.id);
+      mountPicker(this.elPick, {
+        title: t('arena.changeTitle', { name: curInfo ? curInfo.name : slot.id }),
+        kind: curInfo ? (curInfo.boss ? 'boss' : curInfo.kind) : 'dino',
+        thumbs: this.app.thumbs,
+        onClose: () => { this.elPick.classList.add('hidden'); this.elPick.innerHTML = ''; },
+        onPick: (id) => { this.swapRelay(team, ri, id); this.setChanging(false); },
+      });
+      return;
+    }
     const idx = +key.slice(1), f = this.fighters[idx];
     if (!f) return;
     mountPicker(this.elPick, {
@@ -963,6 +1012,41 @@ export class Arena {
       onClose: () => { this.elPick.classList.add('hidden'); this.elPick.innerHTML = ''; },
       onPick: (id) => { this.swap(idx, id); this.setChanging(false); },
     });
+  }
+
+  /** 车轮战更换：当前上场中的原地换人，候战区的直接改队列 */
+  swapRelay(team, ri, id) {
+    const info = creatureInfo(id);
+    if (!info) return;
+    const oldSlot = this.roster[team][ri];
+    const b = (oldSlot && oldSlot.boost) || emptyBoost();
+    const slot = { id, boost: { ...emptyBoost(), ...b, ult: info.canBoost && b.ult, awaken: info.canBoost && b.awaken } };
+    this.roster[team][ri] = slot;
+    if (this.cfg[team][ri]) this.cfg[team][ri] = slot;
+    const e = this.elCards[team + ri];
+    if (ri === this.relayIdx[team] && this.active[team] && !this.active[team].dead) {
+      const old = this.active[team];
+      const fi = this.fighters.indexOf(old), ti = this.teams[team].indexOf(old);
+      for (const s of this.fighters) if (s.owner === old && !s.dead) s.die();
+      const nf = new Fighter(this, slot, team, 0, 1);
+      nf.rosterIdx = ri;
+      nf.pos.copy(old.pos); nf.heading = old.heading;
+      nf.root.position.set(nf.pos.x, FLOOR, nf.pos.z); nf.root.rotation.y = nf.heading;
+      nf.controlled = old.controlled;
+      nf.model.update(0, nf.anim);
+      old.dispose();
+      if (fi >= 0) this.fighters[fi] = nf;
+      if (ti >= 0) this.teams[team][ti] = nf;
+      this.active[team] = nf;
+      for (const f of this.fighters) if (f.target === old) f.target = null;
+      if (e) { e.root.innerHTML = this.cardInner(nf, ri); this.bindCard(e.root); }
+      this.fx.pillar(nf.pos, nf.radius * 1.3, 12, 1, TEAM_COL[team]);
+      this.fx.ring(nf.pos, 8, 0.6, TEAM_COL[team]);
+    } else if (e) {
+      e.root.innerHTML = this.benchCardInner(slot, ri);
+      this.bindCard(e.root);
+    }
+    this.updateHud();
   }
 
   /** 战斗中把第 idx 只换成 id：站在原来的位置、朝原来的方向，满血上场 */
@@ -1074,14 +1158,119 @@ export class Arena {
 
   onDeath(f) {
     if (!f.summoned) this.world.cheer(1);
-    const alive = (team) => this.teams[team].some((x) => !x.dead && !x.summoned);
     this.shake(0.4);
-    if (!this.over && (!alive('A') || !alive('B'))) {
+    if (f.summoned || this.over) return;
+    if (this.relay) {
+      // 车轮战：检查双方是否还有未上场的候补；只要双方各自仍有存活或候补，就准备下一位上场
+      const rem = (team) => {
+        const curAlive = this.active[team] && !this.active[team].dead ? 1 : 0;
+        const bench = Math.max(0, this.roster[team].length - this.relayIdx[team] - 1);
+        return curAlive + bench;
+      };
+      const ra = rem('A'), rb = rem('B');
+      if (ra === 0 || rb === 0) {
+        this.over = true;
+        this.winner = ra > 0 ? 'A' : rb > 0 ? 'B' : null;
+        this.overT = 0;
+        return;
+      }
+      // 还有后续队员：清掉残留弹幕与地面陷阱，等待倒地动画后让下一位满血上场，胜者保持剩余血量
+      this.haz.dispose();
+      this.relayPending = true;
+      this.relayWait = 1.4;
+      for (const team of ['A', 'B']) {
+        const s = this.active[team];
+        if (s && !s.dead) { s.dot = null; s.inferno = null; }
+      }
+      return;
+    }
+    const alive = (team) => this.teams[team].some((x) => !x.dead && !x.summoned);
+    if (!alive('A') || !alive('B')) {
       this.over = true;
       this.winner = alive('A') ? 'A' : alive('B') ? 'B' : null;
       this.overT = 0;
     }
-    void f;
+  }
+
+  /** 车轮战下一位上场：败者离场、下一位满血入场，上一轮胜者保留当前剩余血量继续打 */
+  advanceRelay() {
+    this.relayPending = false;
+    this.haz.dispose();
+    const entered = [];
+    for (const team of ['A', 'B']) {
+      const cur = this.active[team];
+      if (!cur || !cur.dead) continue;
+      // 清除已倒下的主体及其召唤物
+      for (let i = this.fighters.length - 1; i >= 0; i--) {
+        const x = this.fighters[i];
+        if (x === cur || x.owner === cur) {
+          x.dispose();
+          this.fighters.splice(i, 1);
+          const tl = this.teams[x.team];
+          const ti = tl.indexOf(x);
+          if (ti >= 0) tl.splice(ti, 1);
+        }
+      }
+      const oldCard = this.elCards[team + this.relayIdx[team]];
+      if (oldCard) {
+        oldCard.root.classList.remove('fighting', 'waiting');
+        oldCard.root.classList.add('dead');
+        oldCard.hp.style.width = '0%';
+        if (oldCard.hpn) oldCard.hpn.textContent = `0/${cur.maxHp}`;
+      }
+      this.relayIdx[team]++;
+      const ri = this.relayIdx[team];
+      if (ri < this.roster[team].length) {
+        const nf = new Fighter(this, this.roster[team][ri], team, 0, 1);
+        nf.rosterIdx = ri;
+        if (this.cfg.control === team) nf.controlled = true;
+        this.fighters.push(nf);
+        this.teams[team].push(nf);
+        this.active[team] = nf;
+        this.fx.pillar(nf.pos, nf.radius * 1.3, 14, 1.1, TEAM_COL[team]);
+        this.fx.ring(nf.pos, 9, 0.7, TEAM_COL[team]);
+        this.fx.burst(nf.pos, { n: 24, speed: 7, up: 6, life: 0.7, color: TEAM_COL[team] });
+        const ec = this.elCards[team + ri];
+        if (ec) {
+          ec.root.classList.remove('waiting', 'dead');
+          ec.root.classList.add('fighting');
+          ec.root.innerHTML = this.cardInner(nf, ri);
+          this.bindCard(ec.root);
+        }
+        entered.push({ team, f: nf, num: ri + 1 });
+      } else {
+        this.active[team] = null;
+      }
+    }
+    // 胜者保持上一次剩余的血量继续战斗，仅重置招式/异常状态并避免与新上场对手重叠
+    for (const team of ['A', 'B']) {
+      const s = this.active[team];
+      const foe = this.active[team === 'A' ? 'B' : 'A'];
+      if (!s || s.dead) continue;
+      if (!entered.some((e) => e.f === s)) {
+        s.target = foe || null;
+        s.sk = null;
+        if (s.bm) s.endBossMove();
+        s.atkT = -1; s.stun = 0; s.slow = 0; s.dot = null; s.inferno = null; s.vel.set(0, 0, 0);
+        if (foe && s.pos.distanceTo(foe.pos) < s.radius + foe.radius + 6) {
+          const sx = team === 'A' ? -1 : 1;
+          s.pos.set(sx * (R * 0.36), 0, 0);
+          s.root.position.set(s.pos.x, FLOOR, s.pos.z);
+        }
+        if (foe) s.heading = Math.atan2(foe.pos.x - s.pos.x, foe.pos.z - s.pos.z);
+      }
+    }
+    if (entered.length === 1) {
+      const e = entered[0];
+      this.banner(e.f, t('arena.relayEnter', { team: t('arena.team' + e.team), n: e.num, name: e.f.name }), 1800);
+    } else if (entered.length === 2) {
+      this.banner(null, t('arena.relayBoth', { a: entered[0].f.name, b: entered[1].f.name }), 1800);
+    }
+    if (!this.active.A || !this.active.B) {
+      this.over = true;
+      this.winner = this.active.A ? 'A' : this.active.B ? 'B' : null;
+      this.overT = 0;
+    }
   }
 
   finish() {
@@ -1102,13 +1291,24 @@ export class Arena {
     if (!frozen) {
       this.t += dt;
       if (!this.over) this.time += dt;
-      for (const f of this.fighters) {
-        const foes = this.teams[f.team === 'A' ? 'B' : 'A'];
-        f.bossThink(dt, foes);
-        f.update(dt, foes, this.teams[f.team]);
+      if (this.relayPending && !this.over) {
+        this.relayWait -= dt;
+        // 过渡期间只播倒地动画和特效，胜者保持原样与剩余血量
+        for (const f of this.fighters) {
+          if (f.dead) f.update(dt, [], []);
+          else { f.anim.t += dt; f.anim.move = 0; f.anim.attack = -1; f.anim.skill = -1; f.model.update(dt, f.anim); }
+        }
+        this.fx.update(dt);
+        if (this.relayWait <= 0) this.advanceRelay();
+      } else {
+        for (const f of this.fighters) {
+          const foes = this.teams[f.team === 'A' ? 'B' : 'A'];
+          f.bossThink(dt, foes);
+          f.update(dt, foes, this.teams[f.team]);
+        }
+        this.haz.update(dt);
+        this.fx.update(dt);
       }
-      this.haz.update(dt);
-      this.fx.update(dt);
       // 倒下的召唤物过一会儿清掉
       for (let i = this.fighters.length - 1; i >= 0; i--) {
         const f = this.fighters[i];
@@ -1120,10 +1320,28 @@ export class Arena {
         }
       }
       // 时间到：按剩余血量比例判胜负
-      if (!this.over && this.time > 240) {
-        const main = (team) => this.teams[team].filter((x) => !x.summoned);
-        const ratio = (team) => main(team).reduce((s, x) => s + x.hp, 0) / main(team).reduce((s, x) => s + x.maxHp, 0);
-        const a = ratio('A'), b = ratio('B');
+      const maxTime = this.relay ? 600 : 240;
+      if (!this.over && this.time > maxTime) {
+        let a, b;
+        if (this.relay) {
+          const ratioR = (team) => {
+            let cur = 0, tot = 0;
+            this.roster[team].forEach((slot, i) => {
+              const info = creatureInfo(slot.id);
+              const bl = { ...emptyBoost(), ...(slot.boost || {}) };
+              const mh = info.hp + bl.gem * GEM.hp + (bl.power ? BOOST.powerHp : 0) + (bl.black ? BOOST.blackHp : 0) + cardHp(info);
+              tot += mh;
+              if (i === this.relayIdx[team] && this.active[team]) cur += Math.max(0, this.active[team].hp);
+              else if (i > this.relayIdx[team]) cur += mh;
+            });
+            return tot ? cur / tot : 0;
+          };
+          a = ratioR('A'); b = ratioR('B');
+        } else {
+          const main = (team) => this.teams[team].filter((x) => !x.summoned);
+          const ratio = (team) => main(team).reduce((s, x) => s + x.hp, 0) / main(team).reduce((s, x) => s + x.maxHp, 0);
+          a = ratio('A'); b = ratio('B');
+        }
         this.over = true; this.winner = Math.abs(a - b) < 0.01 ? null : a > b ? 'A' : 'B';
       }
       if (this.over) { this.overT += dt; if (this.overT > 1.6 && !this.finished) { this.finished = true; this.setChanging(false); this.finish(); } }
@@ -1172,6 +1390,19 @@ export class Arena {
 
   updateHud() {
     this.elTime.textContent = `${Math.floor(this.time / 60)}:${String(Math.floor(this.time % 60)).padStart(2, '0')}`;
+    if (this.relay) {
+      for (const team of ['A', 'B']) {
+        const f = this.active[team];
+        const e = this.elCards[team + this.relayIdx[team]];
+        if (!f || !e) continue;
+        const r = Math.max(0, f.hp / f.maxHp);
+        e.hp.style.width = (r * 100).toFixed(1) + '%';
+        if (e.hpn) e.hpn.textContent = `${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}`;
+        if (e.fv) { e.fv.style.width = f.fever.toFixed(0) + '%'; e.fv.parentElement.classList.toggle('full', f.fever >= 100); }
+        e.root.classList.toggle('dead', f.dead);
+      }
+      return;
+    }
     this.fighters.forEach((f, i) => {
       if (f.summoned) return;
       const e = this.elCards[f.team + i];

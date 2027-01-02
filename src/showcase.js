@@ -48,9 +48,10 @@ export class Showcase {
     window.addEventListener('pointerup', this._up);
   }
 
-  /** juvenile：宠物还是幼年体时缩小显示；noRider：宠物乐园里不带骑手 */
+  /** juvenile：宠物还是幼年体时缩小显示；noRider：宠物乐园 / 研究院里不带骑手；dinoId 也可直接传融合恐龙定义对象 */
   setSelection(dinoId, riderId, celebrate = false, opts = {}) {
-    const dDef = findDino(dinoId) || DINOS[0];
+    const isObj = dinoId && typeof dinoId === 'object';
+    const dDef = isObj ? dinoId : (findDino(dinoId) || DINOS[0]);
     const rDef = RIDERS.find((r) => r.id === riderId) || PET_RIDERS.find((r) => r.id === riderId) || RIDERS[0];
     this.clearFeed();
     this.clearFx();
@@ -60,7 +61,8 @@ export class Showcase {
     }
     this.def = dDef;
     this.isPet = PETS.some((p) => p.id === dDef.id);
-    this.model = createDinoModel(skinnedDef(dDef, save.dinoSkin && save.dinoSkin[dDef.id]));
+    const modelDef = isObj ? dDef : (opts.noSaddle ? { ...dDef, noSaddle: true } : skinnedDef(dDef, save.dinoSkin && save.dinoSkin[dDef.id]));
+    this.model = createDinoModel(modelDef);
     this.rider = createRiderModel(rDef);
     this.rider.root.scale.setScalar(dDef.riderScale || 1);
     if (!opts.noRider) this.model.saddle.add(this.rider.root);

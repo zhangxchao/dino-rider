@@ -246,7 +246,7 @@ class App {
   }
 
   onScreen(name) {
-    if (this.showcase) this.showcase.setFrame(name === 'select' || name === 'pets' ? 'center' : 'right');
+    if (this.showcase) this.showcase.setFrame(name === 'select' || name === 'pets' || name === 'research' ? 'center' : 'right');
   }
 
   /** 宠物乐园换住所：重建菜单背景的地形（宠物 / 骑手由调用方再 setSelection） */
@@ -280,7 +280,7 @@ class App {
     if (this.showcase) { this.showcase.dispose(); this.showcase = null; }
     if (this.arena) { this.arena.dispose(); this.arena = null; }
     this.hudRoot.classList.add('hidden');
-    const ctl = cfg.mode === 'duel' && cfg.control;
+    const ctl = (cfg.mode === 'duel' || cfg.mode === 'relay') && cfg.control;
     document.getElementById('touch').classList.toggle('hidden', !(input.isTouch && ctl));
     input.joy2d = true;
     input.gameActive = false;

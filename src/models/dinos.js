@@ -259,6 +259,12 @@ const SPECIES = {
 function buildSaddle(ctx, parent, z, Wz, Hz) {
   const M = ctx.mats, k = ctx.k;
   const g = grp(parent, 0, 0, z);
+  const top = Hz * 1.03;
+  if (ctx.def.noSaddle) {
+    const anchor = grp(g, 0, top + 0.12 * k, 0);
+    anchor.scale.setScalar(1 / ctx.def.scale);
+    return anchor;
+  }
   const arc = 2.2;
   const bl = new THREE.Mesh(geo('blanket', () => new THREE.CylinderGeometry(1, 1, 1, 16, 1, true, PI - arc / 2, arc)), M.blanket);
   bl.rotation.x = PI / 2;
@@ -271,7 +277,6 @@ function buildSaddle(ctx, parent, z, Wz, Hz) {
     seg(g, [s * Wz * 0.4, Hz * 1.08, 0.02 * k], [s * Wz * 1.08, Hz * 0.28, 0.02 * k], 0.03 * k, 0.03 * k, M.leather, 4);
     msh(g, gTorus(), M.trim, s * Wz * 1.1, Hz * 0.2, 0.02 * k, 0.09 * k, 0.09 * k, 0.09 * k, 0, PI / 2, 0);
   }
-  const top = Hz * 1.03;
   msh(g, gBox(), M.leather, 0, top + 0.06 * k, 0, 0.52 * k, 0.12 * k, 0.72 * k);
   seg(g, [0, top + 0.1 * k, 0.28 * k], [0, top + 0.32 * k, 0.35 * k], 0.07 * k, 0.05 * k, M.leather, 6);
   msh(g, gSphLo(), M.trim, 0, top + 0.34 * k, 0.355 * k, 0.07 * k, 0.07 * k, 0.07 * k);
@@ -316,7 +321,7 @@ function rockPlate(parent, x, y, z, nrm, w, tone, M) {
 
 function addMarkings(ctx, torso, W, H, L, skipZ) {
   const { F, mats: M } = ctx;
-  const gap = 0.5 * ctx.k + 0.12;
+  const gap = ctx.def.noSaddle ? 0 : 0.5 * ctx.k + 0.12;
   if (F.has('stripes')) {
     for (const u of [0.58, 0.3, 0.02, -0.26, -0.52, -0.76]) {
       const z = u * L;
@@ -362,7 +367,7 @@ function addMarkings(ctx, torso, W, H, L, skipZ) {
 // 精细版躯干：背中线一排鳞突（避开鞍座）
 function addBodyDetail(ctx, torso, W, H, L, skipZ) {
   const M = ctx.mats;
-  const gap = 0.55 * ctx.k + 0.15;
+  const gap = ctx.def.noSaddle ? 0 : 0.55 * ctx.k + 0.15;
   for (const u of [0.72, 0.56, 0.4, 0.24, 0.08, -0.08, -0.24, -0.4, -0.56, -0.72, -0.86]) {
     const z = u * L;
     if (Math.abs(z - skipZ) < gap) continue;
@@ -672,6 +677,81 @@ function buildHead(ctx, head) {
       break;
     }
   }
+  if (ctx.def.fusion) addFusionHeadExtras(ctx, head);
+}
+
+/** 融合恐龙的跨物种头部饰物叠加（避免与基础头型重复生成） */
+function addFusionHeadExtras(ctx, head) {
+  const { P, mats: M, F } = ctx;
+  const L = P.headL, H = P.headH, W = P.headW;
+  const st = P.headStyle;
+  if (st !== 'thero') {
+    if (F.has('browHorns')) for (const s of [-1, 1]) spike(head, [s * W * 0.36, H * 0.48, L * 0.36], [s * 0.25, 1, 0.3], H * 0.45, W * 0.09, M.extra, 4);
+    if (F.has('snoutHorn')) spike(head, [0, H * 0.3, L * 0.72], [0, 1, 0.3], H * 0.65, W * 0.14, M.horn, 5);
+    if (F.has('bullHorns')) for (const s of [-1, 1]) spike(head, [s * W * 0.38, H * 0.48, L * 0.22], [s, 0.75, 0.1], H * 0.85, W * 0.14, M.horn, 6);
+    if (F.has('doubleCrest')) for (const s of [-1, 1]) msh(head, gCrest(), M.accent, s * W * 0.14, H * 0.32, L * 0.52, L * 0.36, H * 0.65, 0.035, 0, PI / 2, 0);
+    if (F.has('neckFrill') && !ctx.frill) {
+      const fr = grp(head, 0, -H * 0.05, -0.04);
+      fr.rotation.x = -0.2;
+      msh(fr, gCyl(14), M.extra, 0, 0, 0, W * 1.75, 0.035, W * 1.75, PI / 2, 0, 0);
+      msh(fr, gCyl(14), M.accent, 0, 0, 0.025, W * 1.3, 0.035, W * 1.3, PI / 2, 0, 0);
+      ctx.frill = fr;
+    }
+  }
+  if (st !== 'cera') {
+    if (F.has('frill') || F.has('spikedFrill')) {
+      const styr = F.has('spikedFrill');
+      const R = Math.max(W, H) * (styr ? 1.25 : 1.35);
+      const fr = grp(head, 0, H * 0.3, L * 0.02);
+      fr.rotation.x = -0.6;
+      msh(fr, gCyl(16), M.accent, 0, R * 0.32, 0, R, 0.09, R, PI / 2, 0, 0);
+      msh(fr, gCyl(16), M.main, 0, R * 0.3, 0.05, R * 0.84, 0.04, R * 0.84, PI / 2, 0, 0);
+      if (styr) {
+        for (let i = 0; i < 6; i++) {
+          const a = lerp(0.42, PI - 0.42, i / 5);
+          const len = R * (0.62 + 0.22 * Math.sin(PI * i / 5));
+          spike(fr, [Math.cos(a) * R * 0.95, R * 0.32 + Math.sin(a) * R * 0.95, 0], [Math.cos(a), Math.sin(a), -0.25], len, R * 0.085, M.extra, 5);
+        }
+      } else {
+        for (let i = 0; i < 9; i++) {
+          const a = lerp(-0.25, PI + 0.25, i / 8);
+          spike(fr, [Math.cos(a) * R, R * 0.32 + Math.sin(a) * R, 0], [Math.cos(a), Math.sin(a), 0], R * 0.2, R * 0.07, M.extra, 4);
+        }
+      }
+    }
+    if (F.has('threeHorns')) {
+      for (const s of [-1, 1]) spike(head, [s * W * 0.28, H * 0.42, L * 0.42], [s * 0.14, 0.45, 1], Math.max(L * 0.85, 0.72), W * 0.11, M.horn, 6);
+      spike(head, [0, H * 0.18, L * 0.8], [0, 1, 0.35], Math.max(L * 0.28, 0.25), W * 0.08, M.horn, 5);
+    } else if (F.has('noseHorn')) {
+      spike(head, [0, H * 0.18, L * 0.78], [0, 1, 0.32], Math.max(L * 0.7, 0.6), W * 0.12, M.horn, 6);
+    }
+  }
+  if (st !== 'duck' && F.has('tubeCrest')) {
+    const cy = H * 0.48;
+    seg(head, [0, cy, L * 0.32], [0, cy + 0.28, -0.25], 0.1, 0.11, M.accent, 7);
+    seg(head, [0, cy + 0.28, -0.25], [0, cy + 0.42, -0.92], 0.11, 0.12, M.accent, 7);
+    msh(head, gSphLo(), M.accent, 0, cy + 0.42, -0.92, 0.12, 0.12, 0.12);
+  }
+  if (st !== 'dome' && F.has('dome')) {
+    msh(head, gSph(), M.accent, 0, H * 0.5, L * 0.32, W * 0.54, H * 0.48, L * 0.42);
+    for (let i = 0; i < 7; i++) {
+      const a = PI + (i / 6) * PI;
+      spike(head, [Math.cos(a) * W * 0.56, H * 0.36, L * 0.32 + Math.sin(a) * L * 0.44], [Math.cos(a), 0.45, Math.sin(a)], H * 0.28, W * 0.08, M.extra, 4);
+    }
+  }
+  if (st !== 'ptero' && F.has('headCrest')) {
+    msh(head, gCone(4), M.accent, 0, H * 0.48, -L * 0.25, W * 0.12, Math.max(0.95, L * 1.0), H * 0.42, -PI / 2 + 0.35, 0, 0);
+  }
+  if (st !== 'ankylo' && F.has('ankyloHorns')) {
+    msh(head, gBox(), M.accent, 0, H * 0.48, L * 0.38, W * 0.9, H * 0.2, L * 0.65);
+    for (const s of [-1, 1]) {
+      spike(head, [s * W * 0.46, H * 0.32, L * 0.1], [s * 0.85, 0.18, -0.55], 0.38, W * 0.1, M.horn, 4);
+      spike(head, [s * W * 0.48, -H * 0.15, L * 0.35], [s * 0.75, -0.45, -0.25], 0.3, W * 0.09, M.horn, 4);
+    }
+  }
+  if (st !== 'sauro' && F.has('brachioCrest')) {
+    msh(head, gSph(), M.accent, 0, H * 0.5, L * 0.42, W * 0.32, H * 0.42, L * 0.28);
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -735,7 +815,7 @@ function buildArm(ctx, torso, side) {
     for (let i = 0; i < n; i++) spike(hand, [(i - (n - 1) / 2) * r * 0.75, 0, 0], [0, -0.6, 0.8], a * 0.18 + 0.05, r * 0.38, M.claw, 4);
   }
   if (F.has('thumbSpike')) spike(hand, [-side * r * 0.6, r * 0.2, 0], [-side * 0.35, 1, 0.35], a * 0.28, r * 0.55, M.horn, 5);
-  if (F.has('feathers')) {
+  if (F.has('feathers') || F.has('armFeathers')) {
     for (let j = 0; j < 3; j++) {
       const u = 0.15 + j * 0.3;
       const q = spike(el, [side * r * 0.3, Wr[1] * u, Wr[2] * u], [side * 0.25, -1, -0.45], a * (0.42 - j * 0.06), r * 1.3, j % 2 ? M.accent : M.extra, 4);
@@ -746,7 +826,7 @@ function buildArm(ctx, torso, side) {
 }
 
 function buildQuadLeg(ctx, body, side, front) {
-  const { P, mats: M } = ctx;
+  const { P, mats: M, F } = ctx;
   const h = front ? P.frontH : P.hindH, R = front ? P.frontLegR : P.legR;
   const hip = grp(body, side * (front ? P.shX : P.hipX), front ? P.frontH - P.hindH : 0, front ? 1.2 * P.bodyL : 0);
   msh(hip, gSph(), M.main, 0, -h * 0.06, 0, R * 1.15, h * 0.26, R * 1.35);
@@ -759,6 +839,22 @@ function buildQuadLeg(ctx, body, side, front) {
   const foot = grp(knee, Fp[0], Fp[1], Fp[2]);
   msh(foot, gCyl(8), M.main, 0, R * 0.1, R * 0.1, R * 0.95, R * 0.2, R * 1.05);
   for (const i of [-1, 0, 1]) msh(foot, gSphLo(), M.horn, i * R * 0.55, R * 0.12, R * 0.85, R * 0.2, R * 0.15, R * 0.22);
+  if (front) {
+    if (F.has('longClaws')) {
+      for (let i = 0; i < 3; i++) spike(foot, [(i - 1) * R * 0.45, R * 0.22, R * 0.85], [(i - 1) * 0.15, 0.05, 1], 0.85, R * 0.24, M.horn, 5);
+    } else if (F.has('thumbClaw')) {
+      spike(foot, [-side * R * 0.55, R * 0.22, R * 0.7], [-side * 0.2, 0.1, 1], 0.55, R * 0.28, M.claw, 5);
+    }
+    if (F.has('thumbSpike')) spike(foot, [-side * R * 0.7, R * 0.3, R * 0.4], [-side * 0.5, 0.85, 0.35], 0.45, R * 0.26, M.horn, 5);
+    if (F.has('armFeathers')) {
+      for (let j = 0; j < 3; j++) {
+        const q = spike(knee, [side * R * 0.7, -h * (0.12 + j * 0.12), -R * 0.2], [side * 0.8, -0.3, -0.6], 0.48 - j * 0.06, R * 0.45, j % 2 ? M.accent : M.extra, 4);
+        q.scale.z *= 0.3;
+      }
+    }
+  } else if (F.has('sickleClaw')) {
+    spike(foot, [-side * R * 0.55, R * 0.32, R * 0.75], [-side * 0.15, 1, 0.6], 0.52, R * 0.22, M.claw, 5);
+  }
   ctx.legs.push({ hip, knee, ankle: null, foot, side, front });
 }
 
@@ -768,7 +864,7 @@ function buildQuadLeg(ctx, body, side, front) {
 function buildSail(ctx, torso, sz) {
   const { P, mats: M } = ctx;
   const H = P.bodyH, L = P.bodyL;
-  const zFront = sz - 0.42 * ctx.k - 0.05, zBack = -L * 0.95;
+  const zFront = ctx.def.noSaddle ? L * 0.78 : sz - 0.42 * ctx.k - 0.05, zBack = -L * 0.95;
   const zc = (zFront + zBack) / 2, half = (zFront - zBack) / 2, h = 1.35, y0 = H * 0.5;
   msh(torso, gSail(), M.accent, 0, y0, zc, half, h, 0.06, 0, PI / 2, 0);
   for (let i = 0; i < 6; i++) {
@@ -793,7 +889,7 @@ function buildFeathers(ctx, head) {
   }
 }
 
-function buildPlates(ctx, torso, sz) {
+function buildBackPlates(ctx, torso, sz) {
   const { P, mats: M } = ctx;
   const W = P.bodyW, H = P.bodyH, L = P.bodyL;
   const place = (parent, x, y, z, w, h, lean, mat) => {
@@ -802,18 +898,28 @@ function buildPlates(ctx, torso, sz) {
     m.rotation.set(0, PI / 2, lean);
     return m;
   };
-  const zs = [0.0, -0.2, -0.4, -0.6, -0.78];
+  const zs = ctx.def.noSaddle ? [0.65, 0.42, 0.2, 0.0, -0.22, -0.45, -0.68] : [0.0, -0.2, -0.4, -0.6, -0.78];
   zs.forEach((u, i) => {
     for (const s of [-1, 1]) {
       const uu = u - (s > 0 ? 0.1 : 0);
       const z = uu * L;
-      if (z > sz - 0.42 * ctx.k) continue;
+      if (!ctx.def.noSaddle && z > sz - 0.42 * ctx.k) continue;
       const f = Math.sqrt(Math.max(0.05, 1 - uu * uu));
-      const hgt = 0.55 + 0.35 * Math.sin(PI * clamp01((uu + 0.95) / 1.0));
-      place(torso, s * W * 0.1, H * f * 0.82, z, 0.55, hgt, -s * 0.16, i % 2 ? M.extra : M.accent);
+      const hgt = 0.55 + 0.35 * Math.sin(PI * clamp01((uu + 0.95) / 1.55));
+      place(torso, s * W * 0.14, H * f * 0.82, z, 0.55, hgt, -s * 0.16, i % 2 ? M.extra : M.accent);
     }
   });
-  // 尾部与颈部小骨板
+  buildNeckPlates(ctx);
+}
+
+function buildNeckPlates(ctx) {
+  const { P, mats: M } = ctx;
+  const place = (parent, x, y, z, w, h, lean, mat) => {
+    const m = msh(parent, gPlate(), mat, x, y, z, w, h, 0.07);
+    m.rotation.order = 'ZYX';
+    m.rotation.set(0, PI / 2, lean);
+    return m;
+  };
   for (let i = 0; i < 2 && i < ctx.tail.length; i++) {
     const tg = ctx.tail[i], len = P.tailL / P.tailN;
     for (const s of [-1, 1]) {
@@ -822,41 +928,89 @@ function buildPlates(ctx, torso, sz) {
     }
   }
   for (const n of ctx.neck) {
-    for (const s of [-1, 1]) place(n, s * 0.05, P.neckR * 0.7, 0.2 + (s > 0 ? 0.2 : 0), 0.25, 0.28, -s * 0.15, M.accent);
-  }
-  // 尾刺
-  const te = ctx.tailEnd;
-  for (const s of [-1, 1]) {
-    spike(te, [s * 0.06, 0.05, 0.12], [s * 0.9, 0.55, -0.3], 0.6, 0.07, M.horn, 5);
-    spike(te, [s * 0.06, 0.05, 0.42], [s * 0.9, 0.6, -0.1], 0.55, 0.07, M.horn, 5);
+    for (const s of [-1, 1]) place(n, s * 0.06, P.neckR * 0.72, 0.2 + (s > 0 ? 0.2 : 0), 0.32, 0.38, -s * 0.18, M.extra);
   }
 }
 
-function buildArmor(ctx, torso, sz) {
+function buildThagomizer(ctx) {
+  const M = ctx.mats;
+  const te = ctx.tailEnd;
+  for (const s of [-1, 1]) {
+    spike(te, [s * 0.06, 0.05, 0.12], [s * 0.9, 0.55, -0.3], 0.68, 0.075, M.horn, 5);
+    spike(te, [s * 0.06, 0.05, 0.42], [s * 0.9, 0.6, -0.1], 0.62, 0.075, M.horn, 5);
+  }
+}
+
+function buildSideSpikes(ctx, torso) {
+  const { P, mats: M } = ctx;
+  const W = P.bodyW, H = P.bodyH, L = P.bodyL;
+  for (const u of [0.5, 0.15, -0.2, -0.55]) {
+    const z = u * L, f = Math.sqrt(1 - u * u);
+    for (const s of [-1, 1]) spike(torso, [s * W * f * 0.95, -H * 0.05, z], [s, -0.1, -0.25], 0.4, 0.11, M.horn, 4);
+  }
+}
+
+function buildBackArmor(ctx, torso, sz) {
   const { P, mats: M } = ctx;
   const W = P.bodyW, H = P.bodyH, L = P.bodyL;
   for (const u of [0.62, 0.3, -0.02, -0.34, -0.66]) {
     const z = u * L, f = Math.sqrt(1 - u * u);
     for (const a of [0, 0.42, 0.85, 1.25]) {
       for (const s of a === 0 ? [1] : [-1, 1]) {
-        if (Math.abs(z - sz) < 0.5 * ctx.k + 0.1 && a < 0.9) continue;
+        if (!ctx.def.noSaddle && Math.abs(z - sz) < 0.5 * ctx.k + 0.1 && a < 0.9) continue;
         const x = s * W * f * Math.sin(a), y = H * f * Math.cos(a);
         _v.set(x / (W * W), y / (H * H), z / (L * L)).normalize();
-        spike(torso, [x - _v.x * 0.03, y - _v.y * 0.03, z], [_v.x, _v.y, _v.z], 0.2, 0.13, M.accent, 4);
+        spike(torso, [x - _v.x * 0.03, y - _v.y * 0.03, z], [_v.x, _v.y, _v.z], 0.22, 0.14, M.accent, 4);
       }
     }
   }
-  for (const u of [0.5, 0.15, -0.2, -0.55]) {
-    const z = u * L, f = Math.sqrt(1 - u * u);
-    for (const s of [-1, 1]) spike(torso, [s * W * f * 0.95, -H * 0.05, z], [s, -0.1, -0.25], 0.38, 0.1, M.horn, 4);
-  }
+  buildSideSpikes(ctx, torso);
+}
+
+function buildTailClub(ctx) {
+  const { P, mats: M } = ctx;
   ctx.tail.forEach((tg, i) => {
     const len = P.tailL / P.tailN, r = P.tailR * (1 - (i + 0.5) / P.tailN * 0.86);
     for (const s of [-1, 1]) spike(tg, [s * r * 0.8, 0, -len * 0.5], [s, 0.1, -0.35], 0.22, 0.07, M.horn, 4);
   });
   const te = ctx.tailEnd;
-  msh(te, gSph(), M.accent, 0, 0, -0.15, 0.48, 0.3, 0.42);
-  for (const s of [-1, 1]) msh(te, gSphLo(), M.accent, s * 0.36, 0, -0.12, 0.2, 0.2, 0.26);
+  msh(te, gSph(), M.accent, 0, 0, -0.15, 0.5, 0.32, 0.44);
+  for (const s of [-1, 1]) msh(te, gSphLo(), M.accent, s * 0.36, 0, -0.12, 0.22, 0.22, 0.28);
+}
+
+/** 融合用：在任意陆地恐龙肩背上挂载可扇动的翼龙双翼 */
+function buildWingsOnChassis(ctx, torso) {
+  const { P, mats: M } = ctx;
+  const W = P.bodyW, H = P.bodyH, L = P.bodyL;
+  const sc = Math.max(1.0, (W + L) * 0.65);
+  for (const s of [-1, 1]) {
+    const sh = grp(torso, s * W * 0.72, H * 0.45, L * 0.28);
+    sh.scale.setScalar(sc);
+    msh(sh, gSphLo(), M.main, 0, 0, 0, 0.14, 0.14, 0.14);
+    seg(sh, [0, 0, 0], [s * 1.3, 0.05, -0.1], 0.11, 0.07, M.main, 6);
+    sh.add(new THREE.Mesh(gMembrane(s, 'in'), M.membrane));
+    const el = grp(sh, s * 1.3, 0.05, -0.1);
+    msh(el, gSphLo(), M.main, 0, 0, 0, 0.085, 0.085, 0.085);
+    seg(el, [0, 0, 0], [s * 2.0, -0.02, -0.45], 0.07, 0.02, M.main, 5);
+    spike(el, [0, 0, 0], [s * 0.15, 0, 1], 0.2, 0.03, M.claw, 4);
+    el.add(new THREE.Mesh(gMembrane(s, 'out'), M.membrane));
+    ctx.wings.push({ sh, el, side: s });
+  }
+}
+
+/** 根据特征集挂载所有可跨体型组合的身体/尾部/双翼部件 */
+function applyModularFeatures(ctx, torso, head, sz) {
+  const F = ctx.F;
+  if (F.has('sail')) buildSail(ctx, torso, sz);
+  if (F.has('plates')) buildBackPlates(ctx, torso, sz);
+  else if (F.has('neckPlates')) buildNeckPlates(ctx);
+  if (F.has('armor')) buildBackArmor(ctx, torso, sz);
+  else if (F.has('sideSpikes')) buildSideSpikes(ctx, torso);
+  if (F.has('thagomizer')) buildThagomizer(ctx);
+  if (F.has('tailClub')) buildTailClub(ctx);
+  if (F.has('feathers')) buildFeathers(ctx, head);
+  if (F.has('wings') && ctx.kind !== 'ptero') buildWingsOnChassis(ctx, torso);
+  if (F.has('dorsalSpikes') && !ctx.P.detail) addBodyDetail(ctx, torso, ctx.P.bodyW, ctx.P.bodyH, ctx.P.bodyL, sz);
 }
 
 // ---------------------------------------------------------------------
@@ -885,8 +1039,7 @@ function buildBiped(ctx) {
   buildTail(ctx, torso, [0, H * 0.12, -L * 0.8]);
   for (const s of [-1, 1]) buildBipedLeg(ctx, body, s);
   for (const s of [-1, 1]) buildArm(ctx, torso, s);
-  if (F.has('sail')) buildSail(ctx, torso, sz);
-  if (F.has('feathers')) buildFeathers(ctx, head);
+  applyModularFeatures(ctx, torso, head, sz);
   ctx.legLen = P.hipH;
   ctx.deadShift = P.hipH * 0.72;
   ctx.deadLift = W * 0.95;
@@ -921,8 +1074,7 @@ function buildQuad(ctx) {
   buildTail(ctx, torso, [0, H * 0.22, -L * 0.84]);
   for (const s of [-1, 1]) buildQuadLeg(ctx, body, s, true);
   for (const s of [-1, 1]) buildQuadLeg(ctx, body, s, false);
-  if (F.has('plates')) buildPlates(ctx, torso, sz);
-  if (F.has('armor')) buildArmor(ctx, torso, sz);
+  applyModularFeatures(ctx, torso, head, sz);
   ctx.legLen = P.hindH;
   ctx.deadShift = (P.hindH + P.frontH) * 0.36;
   ctx.deadLift = W * 0.95;
@@ -1216,7 +1368,8 @@ function makeUpdater(ctx) {
     ctx.head.rotation.set(ctx.headBase + headX, headY, headZ);
     if (ctx.jaw) ctx.jaw.rotation.x = clamp01(jaw) * ctx.maxJaw;
     if (ctx.frill) {
-      const fs = lerp(0.18, 1, frill) + 0.04 * frill * Math.sin(t * 30);
+      const baseFrill = def.fusion ? 0.85 : 0.18;
+      const fs = lerp(baseFrill, 1, frill) + 0.04 * (def.fusion ? 0.3 + frill : frill) * Math.sin(t * 30);
       ctx.frill.scale.set(fs, fs, 1);
     }
 
@@ -1270,15 +1423,16 @@ function makeUpdater(ctx) {
       ar.el.rotation.x = elbowX - 0.4 * air;
     }
 
+    const wingPh = kind === 'ptero' ? ph : t * TAU * (0.7 + 0.5 * A);
     for (let i = 0; i < ctx.wings.length; i++) {
       const w = ctx.wings[i];
-      const amp = (0.6 + 0.2 * Math.min(A, 1.5)) * (1 - wingSweep) * (1 - e);
-      let fl = 0.08 + Math.sin(ph) * amp;
+      const amp = (kind === 'ptero' ? 0.6 + 0.2 * Math.min(A, 1.5) : 0.32 + 0.15 * Math.min(A, 1.5)) * (1 - wingSweep) * (1 - e);
+      let fl = (kind === 'ptero' ? 0.08 : 0.28) + Math.sin(wingPh) * amp;
       fl = lerp(fl, -0.3, wingSweep * 0.8);
       fl = lerp(fl, 0.3, wingSpread);
       fl = lerp(fl, -0.45, e);
       w.sh.rotation.set(0, w.side * 0.95 * wingSweep, w.side * fl);
-      w.el.rotation.set(0, w.side * 0.55 * wingSweep, w.side * (Math.sin(ph - 0.9) * amp * 0.55 - 0.05 - 0.3 * e));
+      w.el.rotation.set(0, w.side * 0.55 * wingSweep, w.side * (Math.sin(wingPh - 0.9) * amp * 0.55 - 0.05 - 0.3 * e));
     }
 
     const eyeOpen = e > 0.5 ? 0.12 : st.blink > 0 ? 0.12 : 1;
@@ -1301,12 +1455,39 @@ export function createDinoModel(def) {
     : (def.body === 'theropod' || def.body === 'ornithopod') ? 'biped' : 'quad';
   const base = kind === 'ptero' ? PTERO : kind === 'biped' ? BIPED : QUAD;
   const P = Object.assign({}, base, SPECIES[def.modelId || def.id] || {});
+  const F = new Set(def.features || []);
+  // 融合恐龙的比例微调：采纳头部胜出者的头型、长颈/鞭尾/疾跑腿等部位比例
+  if (def.fusion) {
+    const hSp = SPECIES[def.fusion.headOwnerId];
+    if (hSp && def.fusion.headOwnerId !== (def.modelId || def.id)) {
+      if (hSp.headStyle) P.headStyle = hSp.headStyle;
+      if (hSp.headL) P.headL = lerp(P.headL, hSp.headL, 0.65);
+      if (hSp.headH) P.headH = lerp(P.headH, hSp.headH, 0.65);
+      if (hSp.headW) P.headW = lerp(P.headW, hSp.headW, 0.65);
+    }
+    if (F.has('highNeck')) {
+      P.neckL = Math.max(P.neckL, 2.5);
+      P.neckA = Math.max(P.neckA, 1.0);
+      if (kind === 'quad') { P.neckN = Math.max(P.neckN || 2, 4); P.neckCurve = 0.25; }
+    } else if (F.has('longNeck')) {
+      P.neckL = Math.max(P.neckL, 1.45);
+      if (kind === 'quad') P.neckN = Math.max(P.neckN || 2, 3);
+    }
+    if (F.has('whipTail')) {
+      P.tailN = Math.max(P.tailN, 5);
+      P.tailL = Math.max(P.tailL, 3.4);
+    }
+    if (F.has('runnerLegs')) {
+      if (kind === 'biped') P.hipH *= 1.15;
+      else if (kind === 'quad') { P.hindH *= 1.12; P.frontH *= 1.12; }
+    }
+  }
   const root = new THREE.Group();
   root.name = 'dino-' + def.id;
   const rig = grp(root);
   const ctx = {
     def, P, kind, root, rig,
-    F: new Set(def.features || []),
+    F,
     mats: makeMats(def),
     k: 1 / scale, // 鞍具部件按世界尺寸保持一致
     neck: [], tail: [], legs: [], arms: [], wings: [], eyes: [], torsoMeshes: [],

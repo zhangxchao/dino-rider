@@ -7,6 +7,7 @@ import { formatTime } from './util.js';
 import { motion } from './motion.js';
 import { ART_STYLES } from './artstyle.js';
 import { KIND_ICON, TEAM_MAX, BOOST, emptyBoost, creatureInfo, mountPicker, cardHp } from './arena.js';
+import { dinoBio, formatLength, formatWeight, formatStatVal, fuseDinos } from './research.js';
 import { t, LANGS, getLang, setLang } from './i18n.js';
 import { meta, MISSIONS, ACHIEVEMENTS } from './meta.js';
 import { canFullscreen, isFullscreen, isStandalone, isIPhone, isInAppBrowser, toggleFullscreen } from './fullscreen.js';
@@ -120,8 +121,8 @@ export class UI {
           <button class="btn ghost" data-act="pets"><span class="ico">🐾</span>${t('title.pets')}</button>
           <button class="btn ghost" data-act="colosseum"><span class="ico">🏟️</span>${t('title.arena')}</button>
           <button class="btn ghost" data-act="missions"><span class="ico">🎯</span>${t('title.missions')}${meta.claimable ? `<i class="badge">${meta.claimable}</i>` : ''}</button>
-          <button class="btn ghost" data-act="settings"><span class="ico">⚙️</span>${t('title.settings')}</button>
-          <button class="btn ghost" data-act="help"><span class="ico">📖</span>${t('title.help')}</button>
+          <button class="btn ghost" data-act="settings"><span class="ico">⚙️</span>${t('title.settingsHelp')}</button>
+          <button class="btn ghost" data-act="research"><span class="ico">🔬</span>${t('title.research')}</button>
         </div>
         <div class="current">
           <div class="lbl">${t('title.current')}</div>
@@ -984,7 +985,7 @@ export class UI {
         <div class="topbar">
           <button class="btn ghost small" data-back>${t('common.back')}</button>
           <h2>🏟️ ${t('arena.title')}</h2>
-          <div class="seg" data-seg="mode"><button data-v="duel">${t('arena.duel')}</button><button data-v="team">${t('arena.team')}</button></div>
+          <div class="seg" data-seg="mode"><button data-v="duel">${t('arena.duel')}</button><button data-v="team">${t('arena.team')}</button><button data-v="relay">${t('arena.relay')}</button></div>
           <div class="seg" data-seg="control"><button data-v="">${t('arena.ctlNone')}</button><button data-v="A">${t('arena.ctlA')}</button><button data-v="B">${t('arena.ctlB')}</button></div>
           <div class="spacer"></div>
         </div>
@@ -1021,32 +1022,35 @@ export class UI {
       </div>`;
     };
     const render = () => {
-      // 单挑：每组 1 个；团战：每组最多 5 个
+      // 单挑：每组 1 个；团战 / 车轮战：每组最多 5 个
+      const multi = cfg.mode === 'team' || cfg.mode === 'relay';
+      const allowCtl = cfg.mode === 'duel' || cfg.mode === 'relay';
       for (const tm of ['A', 'B']) {
-        if (cfg.mode === 'duel') cfg[tm] = cfg[tm].slice(0, 1);
+        if (!multi) cfg[tm] = cfg[tm].slice(0, 1);
         if (!cfg[tm].length) cfg[tm] = [{ id: tm === 'A' ? 'trex' : 'triceratops', boost: emptyBoost() }];
       }
-      if (cfg.mode !== 'duel') cfg.control = null;
+      if (!allowCtl) cfg.control = null;
       n.querySelectorAll('[data-seg="mode"] button').forEach((b) => b.classList.toggle('on', b.dataset.v === cfg.mode));
       const ctlSeg = n.querySelector('[data-seg="control"]');
-      ctlSeg.style.display = cfg.mode === 'duel' ? '' : 'none';
+      ctlSeg.style.display = allowCtl ? '' : 'none';
       ctlSeg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === (cfg.control || '')));
       cols.innerHTML = ['A', 'B'].map((tm) => {
         const rows = cfg[tm].map((slot, i) => {
           const info = creatureInfo(slot.id);
           const key = tm + i;
+          const ord = cfg.mode === 'relay' ? `<span class="ar-ord">#${i + 1}</span>` : '';
           return `<div class="ar-slot ${boostOpen === key ? 'open' : ''}" data-key="${key}">
             <div class="head">
               <div class="pt">${portrait(info)}</div>
-              <div class="mn"><div class="nm">${info.name}${cfg.control === tm ? ' 🎮' : ''}</div><div class="st">${KIND_ICON[info.kind]} ${t('arena.kind.' + info.kind)} · ${effStats(slot, info)}</div>
+              <div class="mn"><div class="nm">${ord}${info.name}${cfg.control === tm ? ' 🎮' : ''}</div><div class="st">${KIND_ICON[info.kind]} ${t('arena.kind.' + info.kind)} · ${effStats(slot, info)}</div>
                 <div class="tags">${slot.boost.ult && info.canBoost ? `<i>💥</i>` : ''}${slot.boost.awaken && info.canBoost ? `<i>🌟</i>` : ''}${slot.boost.gem ? `<i>💎×${slot.boost.gem}</i>` : ''}${slot.boost.power ? '<i>🔷</i>' : ''}${slot.boost.black ? '<i>🖤</i>' : ''}</div></div>
-              <div class="bt"><button class="btn small ghost" data-change>${t('arena.change')}</button><button class="btn small ghost" data-boost>🧪 ${t('arena.boost')}</button>${cfg.mode === 'team' && cfg[tm].length > 1 ? `<button class="btn small danger" data-del>✕</button>` : ''}</div>
+              <div class="bt"><button class="btn small ghost" data-change>${t('arena.change')}</button><button class="btn small ghost" data-boost>🧪 ${t('arena.boost')}</button>${multi && cfg[tm].length > 1 ? `<button class="btn small danger" data-del>✕</button>` : ''}</div>
             </div>
             ${boostOpen === key ? boostPanel(slot, info) : ''}
           </div>`;
         }).join('');
-        const add = cfg.mode === 'team' && cfg[tm].length < TEAM_MAX ? `<button class="btn ghost small ar-add" data-add="${tm}">＋ ${t('arena.add')} (${cfg[tm].length}/${TEAM_MAX})</button>` : '';
-        return `<section class="ar-col ${tm.toLowerCase()}"><h3>${t('arena.team' + tm)}</h3>${rows}${add}</section>`;
+        const add = multi && cfg[tm].length < TEAM_MAX ? `<button class="btn ghost small ar-add" data-add="${tm}">＋ ${t('arena.add')} (${cfg[tm].length}/${TEAM_MAX})</button>` : '';
+        return `<section class="ar-col ${tm.toLowerCase()}"><h3>${t('arena.team' + tm)}${cfg.mode === 'relay' ? ` <small class="ar-hint">${t('arena.relayHint')}</small>` : ''}</h3>${rows}${add}</section>`;
       }).join('');
       bindCols();
     };
@@ -1093,13 +1097,10 @@ export class UI {
     return n;
   }
 
-  build_settings({ from = 'title' } = {}) {
+  build_settings({ from = 'title', tab = 'settings' } = {}) {
     const s = save.settings;
-    const n = el(`
-      <div>
-        ${from === 'pause' ? '<div class="overlay-dim"></div>' : ''}
-        <div class="center-panel panel">
-          <h2>${t('settings.title')}</h2>
+    const isHelp = tab === 'help';
+    const settingsBody = `
           <div class="set-row"><label>${t('settings.lang')}</label><div class="seg" data-lang>${LANGS.map((l) => `<button data-v="${l.id}" class="${l.id === getLang() ? 'on' : ''}">${l.label}</button>`).join('')}</div></div>
           ${from === 'title' ? `<div class="set-row"><label>${t('settings.difficulty')}</label><div class="seg" data-k="difficulty">${DIFFICULTY_IDS.map((v) => `<button data-v="${v}" class="${(s.difficulty || 'medium') === v ? 'on' : ''}">${t('diff.' + v)}</button>`).join('')}</div></div>` : ''}
           <div class="set-row"><label>${t('settings.music')}</label><input type="range" min="0" max="1" step="0.05" value="${s.music}" data-k="music"></div>
@@ -1117,10 +1118,38 @@ export class UI {
           <div class="set-row"><label>${t('settings.motion')}<small class="set-sub">${t('settings.motionHint')}</small></label><div class="seg" data-k="motion"><button data-v="1" class="${s.motion ? 'on' : ''}">${t('common.on')}</button><button data-v="0" class="${!s.motion ? 'on' : ''}">${t('common.off')}</button></div></div>
           ${this.app.isTouch ? `<div class="set-row"><label>${t('settings.vibrate')}</label><div class="seg" data-k="vibrate"><button data-v="1" class="${s.vibrate !== false ? 'on' : ''}">${t('common.on')}</button><button data-v="0" class="${s.vibrate === false ? 'on' : ''}">${t('common.off')}</button></div></div>` : ''}
           ${from === 'title' ? `<div class="set-row"><label>${t('settings.tutorial')}</label><button class="btn ghost small" data-tut>${save.tutorialDone ? t('settings.tutorialBtn') : t('settings.tutorialOn')}</button></div>` : ''}
-          ${from === 'title' ? `<div class="set-row"><label>${t('settings.reset')}</label><button class="btn danger small" data-reset>${t('settings.resetBtn')}</button></div>` : ''}
-          <div class="row-btns"><button class="btn" data-back>${t('settings.done')}</button></div>
+          ${from === 'title' ? `<div class="set-row"><label>${t('settings.reset')}</label><button class="btn danger small" data-reset>${t('settings.resetBtn')}</button></div>` : ''}`;
+    const helpBody = `
+          <div class="keys">
+            <div><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></div><div>${t('help.move')}</div>
+            <div><kbd>${t('help.mouse')}</kbd></div><div>${t('help.drag')}</div>
+            <div><kbd>${t('help.space')}</kbd> / <kbd>W</kbd></div><div>${t('help.jump')}</div>
+            <div><kbd>Q</kbd> / <kbd>E</kbd> / <kbd>Shift</kbd></div><div>${t('help.skill')}</div>
+            <div><kbd>R</kbd></div><div>${t((DINOS.find((d) => d.id === save.dino) || {}).ult === 'blaze' ? 'help.ultBlaze' : 'help.ult')}</div>
+            <div><kbd>Esc</kbd> / <kbd>P</kbd></div><div>${t('help.pause')}</div>
+          </div>
+          <div class="help-tip">
+            ${t('help.tips')}<br>
+            ${t('help.tips2')}<br>
+            ${t('help.tips3')}
+          </div>`;
+    const n = el(`
+      <div>
+        ${from === 'pause' ? '<div class="overlay-dim"></div>' : ''}
+        <div class="center-panel panel">
+          <h2>${t('settings.mergedTitle')}</h2>
+          <div class="tabs set-tabs">
+            <div class="tab ${!isHelp ? 'active' : ''}" data-stab="settings">${t('settings.title')}</div>
+            <div class="tab ${isHelp ? 'active' : ''}" data-stab="help">${t('help.title')}</div>
+          </div>
+          ${isHelp ? helpBody : settingsBody}
+          <div class="row-btns"><button class="btn" data-back>${isHelp ? t('help.ok') : t('settings.done')}</button></div>
         </div>
       </div>`);
+    n.querySelectorAll('[data-stab]').forEach((tb) => tb.addEventListener('click', () => {
+      if (tb.dataset.stab === tab) return;
+      this.show('settings', { from, tab: tb.dataset.stab });
+    }));
     n.querySelectorAll('input[type=range]').forEach((inp) => inp.addEventListener('input', () => {
       s[inp.dataset.k] = +inp.value;
       this.app.applySettings();
@@ -1129,7 +1158,7 @@ export class UI {
     n.querySelectorAll('.seg[data-lang] button').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.v === getLang()) return;
       setLang(b.dataset.v);
-      this.show('settings', { from });
+      this.show('settings', { from, tab });
     }));
     n.querySelectorAll('.seg[data-k]').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       const k = seg.dataset.k;
@@ -1160,29 +1189,276 @@ export class UI {
   }
 
   // ------------------------------------------------------------------
-  build_help({ from = 'title' } = {}) {
+  build_help(opts = {}) {
+    return this.build_settings({ ...opts, tab: 'help' });
+  }
+
+  // ------------------------------------------------------------------
+  //  恐龙研究院：恐龙图鉴（真实身长/体重/食物/数值，宠物乐园草坪环境）+ 恐龙大融合（2~3 只融合）
+  // ------------------------------------------------------------------
+  build_research(data = {}) {
+    if (data.tab) this.resTab = data.tab;
+    this.resTab = this.resTab || 'index';
+    this.resDino = this.resDino || save.dino || DINOS[0].id;
+    this.fusePick = this.fusePick || ['ankylosaurus', 'stegosaurus'];
+    this.fusedDef = this.fusedDef || null;
+    const thumbs = this.app.thumbs || { dino: {}, rider: {} };
+
+    const ensureLawn = () => {
+      const app = this.app;
+      if (app.showcase && app.showcase.biome !== 'lawn') app.rebuildShowcase('lawn');
+    };
+    const showDinoOnLawn = (dinoOrDef, celebrate = false) => {
+      ensureLawn();
+      const app = this.app;
+      if (!app.showcase) return;
+      app.showcase.setSelection(dinoOrDef, save.rider, celebrate, { noRider: true, noSaddle: true });
+      app.showcase.setFrame('center');
+      if (celebrate && dinoOrDef && typeof dinoOrDef === 'object' && dinoOrDef.fusion) {
+        const col = dinoOrDef.colors.extra || 0xffd54a;
+        app.showcase.ring(0, 0, 0, col, 11, 0.9);
+        app.showcase.ring(0, 0, 0, dinoOrDef.colors.accent || 0x4fc9ff, 7, 0.7);
+      }
+    };
+
     const n = el(`
       <div>
-        ${from === 'pause' ? '<div class="overlay-dim"></div>' : ''}
-        <div class="center-panel panel">
-          <h2>${t('help.title')}</h2>
-          <div class="keys">
-            <div><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></div><div>${t('help.move')}</div>
-            <div><kbd>${t('help.mouse')}</kbd></div><div>${t('help.drag')}</div>
-            <div><kbd>${t('help.space')}</kbd> / <kbd>W</kbd></div><div>${t('help.jump')}</div>
-            <div><kbd>Q</kbd> / <kbd>E</kbd> / <kbd>Shift</kbd></div><div>${t('help.skill')}</div>
-            <div><kbd>R</kbd></div><div>${t((DINOS.find((d) => d.id === save.dino) || {}).ult === 'blaze' ? 'help.ultBlaze' : 'help.ult')}</div>
-            <div><kbd>Esc</kbd> / <kbd>P</kbd></div><div>${t('help.pause')}</div>
+        <div class="topbar">
+          <button class="btn ghost small" data-back>${t('common.back')}</button>
+          <h2>🔬 ${t('research.title')}</h2>
+          <div class="tabs">
+            <div class="tab ${this.resTab === 'index' ? 'active' : ''}" data-rtab="index">🦕 ${t('research.tabIndex')}</div>
+            <div class="tab ${this.resTab === 'fusion' ? 'active' : ''}" data-rtab="fusion">🧬 ${t('research.tabFusion')}</div>
           </div>
-          <div class="help-tip">
-            ${t('help.tips')}<br>
-            ${t('help.tips2')}<br>
-            ${t('help.tips3')}
-          </div>
-          <div class="row-btns"><button class="btn" data-back>${t('help.ok')}</button></div>
+          <div class="spacer"></div>
         </div>
+        <div class="grid-panel panel"></div>
+        <div class="info-panel panel"></div>
+        <div class="hint-drag">${t('select.dragHint')}</div>
+        <div class="preview-name"><div class="a"></div><div class="b"></div></div>
       </div>`);
-    n.querySelector('[data-back]').addEventListener('click', () => this.show(from === 'pause' ? 'pause' : 'title'));
+    const leftPanel = n.querySelector('.grid-panel');
+    const info = n.querySelector('.info-panel');
+    const pa = n.querySelector('.preview-name .a');
+    const pb = n.querySelector('.preview-name .b');
+
+    const bar = (k, v, max, txt, note = '') => `<div class="stat-row"><span class="k">${k}</span><span class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></span><span class="v">${txt}${note ? `<em class="res-from">${note}</em>` : ''}</span></div>`;
+
+    const renderIndex = (celebrate = false) => {
+      const d = DINOS.find((x) => x.id === this.resDino) || DINOS[0];
+      const bio = dinoBio(d.id);
+      const s = d.stats;
+      pa.textContent = d.name;
+      pb.textContent = `${d.era} · ${formatLength(bio.lengthM, bio.wingspan)} · ${formatWeight(bio.weightKg)}`;
+      showDinoOnLawn(d.id, celebrate);
+
+      leftPanel.innerHTML = `<div class="card-grid">${DINOS.map((x) => `
+        <div class="card ${x.id === d.id ? 'active' : ''}" data-id="${x.id}">
+          <span class="stars s${DINO_RANK[x.id].stars}">${'★'.repeat(DINO_RANK[x.id].stars)}</span>
+          <img src="${thumbs.dino[x.id] || ''}" alt="">
+          <div class="nm" title="${x.name}">${x.name}</div>
+        </div>`).join('')}</div>`;
+      leftPanel.querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => {
+        if (this.resDino === c.dataset.id) return;
+        this.resDino = c.dataset.id;
+        const picked = DINOS.find((x) => x.id === this.resDino);
+        this.app.audio.roar(picked.scale);
+        renderIndex(true);
+      }));
+
+      info.innerHTML = `
+        <h3>${d.name}</h3>
+        ${d.en !== d.name ? `<div class="en">${d.en}</div>` : ''}
+        <span class="era">${d.era}</span>
+        <span class="era power s${DINO_RANK[d.id].stars}">${'★'.repeat(DINO_RANK[d.id].stars)}</span>
+        <p>${d.desc}</p>
+        <div class="res-bio">
+          <div class="bio-cell"><span>📏 ${t('research.length')}</span><b>${formatLength(bio.lengthM, bio.wingspan)}</b></div>
+          <div class="bio-cell"><span>⚖️ ${t('research.weight')}</span><b>${formatWeight(bio.weightKg)}</b></div>
+        </div>
+        <div class="res-section">
+          <div class="rs-t">⚔️ ${t('research.attack')}</div>
+          <div class="res-tags"><span class="rtag atk">${t('attack.' + d.attack)}</span></div>
+        </div>
+        <div class="res-section">
+          <div class="rs-t">🍖 ${t('research.food')}</div>
+          <div class="res-tags">${bio.foods.map((f) => `<span class="rtag food">${t('food.' + f)}</span>`).join('')}</div>
+        </div>
+        <div class="res-section">
+          <div class="rs-t">📊 ${t('research.stats')}</div>
+          ${bar(t('stat.hp'), s.hp, 410, s.hp)}
+          ${bar(t('stat.atk'), s.atk, 38, s.atk)}
+          ${bar(t('stat.def'), s.def, 0.45, Math.round(s.def * 100) + '%')}
+          ${bar(t('stat.speed'), s.speed, 17, s.speed)}
+          ${bar(t('stat.atkRate'), s.atkRate, 1.8, fmtRate(s.atkRate))}
+          ${bar(t('stat.reach'), s.reach, 3.2, s.reach.toFixed(1))}
+        </div>
+        <div class="res-section">
+          <div class="rs-t">🧬 ${t('research.traits')}</div>
+          <div class="res-tags">${bio.traits.map((tr) => `<span class="rtag trait">${t('research.slot.' + tr.slot)} · ${t('research.trait.' + tr.key)}</span>`).join('')}</div>
+        </div>`;
+    };
+
+    const renderFusion = (celebrate = false) => {
+      const picks = this.fusePick.filter((id) => DINOS.some((d) => d.id === id));
+      this.fusePick = picks;
+      const canFuse = picks.length >= 2 && picks.length <= 3;
+
+      const slotsHtml = [0, 1, 2].map((i) => {
+        const id = picks[i];
+        const d = id ? DINOS.find((x) => x.id === id) : null;
+        return d
+          ? `<div class="fslot filled" data-unpick="${id}"><img src="${thumbs.dino[id] || ''}" alt=""><b>${d.name}</b><i>✕</i></div>`
+          : `<div class="fslot empty"><span>${i === 2 ? t('research.slotOpt') : t('research.slotNeed', { n: i + 1 })}</span></div>`;
+      }).join('<span class="fplus">＋</span>');
+
+      leftPanel.innerHTML = `
+        <div class="fuse-tray">
+          <div class="fslots">${slotsHtml}</div>
+          <div class="factions">
+            <button class="btn small" data-fuse ${canFuse ? '' : 'disabled'}>🧬 ${t('research.fuseBtn')}</button>
+            <button class="btn ghost small" data-rand>🎲 ${t('research.randomBtn')}</button>
+            <button class="btn ghost small" data-clear ${picks.length ? '' : 'disabled'}>${t('research.clearBtn')}</button>
+          </div>
+        </div>
+        <div class="card-grid">${DINOS.map((x) => {
+          const idx = picks.indexOf(x.id);
+          return `<div class="card ${idx >= 0 ? 'active fuse-on' : ''}" data-id="${x.id}">
+            ${idx >= 0 ? `<span class="fnum">${idx + 1}</span>` : `<span class="stars s${DINO_RANK[x.id].stars}">${'★'.repeat(DINO_RANK[x.id].stars)}</span>`}
+            <img src="${thumbs.dino[x.id] || ''}" alt="">
+            <div class="nm" title="${x.name}">${x.name}</div>
+          </div>`;
+        }).join('')}</div>`;
+
+      leftPanel.querySelectorAll('[data-unpick]').forEach((elSlot) => elSlot.addEventListener('click', () => {
+        this.fusePick = this.fusePick.filter((x) => x !== elSlot.dataset.unpick);
+        this.app.audio.play('select');
+        renderFusion(false);
+      }));
+      leftPanel.querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => {
+        const id = c.dataset.id;
+        const idx = this.fusePick.indexOf(id);
+        if (idx >= 0) this.fusePick.splice(idx, 1);
+        else if (this.fusePick.length < 3) this.fusePick.push(id);
+        else { this.app.audio.play('error'); return; }
+        this.app.audio.play('select');
+        renderFusion(false);
+      }));
+      leftPanel.querySelector('[data-fuse]').addEventListener('click', () => {
+        if (this.fusePick.length < 2) return;
+        this.fusedDef = fuseDinos(this.fusePick);
+        this.app.audio.roar(this.fusedDef.scale);
+        this.app.audio.play('powerup', { volume: 0.65, pitch: 1.15 });
+        renderFusion(true);
+      });
+      leftPanel.querySelector('[data-rand]').addEventListener('click', () => {
+        const cnt = Math.random() < 0.5 ? 2 : 3;
+        const pool = [...DINOS].sort(() => Math.random() - 0.5);
+        this.fusePick = pool.slice(0, cnt).map((d) => d.id);
+        this.fusedDef = fuseDinos(this.fusePick);
+        this.app.audio.roar(this.fusedDef.scale);
+        this.app.audio.play('powerup', { volume: 0.65, pitch: 1.15 });
+        renderFusion(true);
+      });
+      leftPanel.querySelector('[data-clear]').addEventListener('click', () => {
+        this.fusePick = [];
+        this.fusedDef = null;
+        renderFusion(false);
+      });
+
+      const fd = this.fusedDef;
+      if (!fd) {
+        const previewId = picks[0] || this.resDino || DINOS[0].id;
+        const pd = DINOS.find((x) => x.id === previewId) || DINOS[0];
+        pa.textContent = t('research.fuseIdleTitle');
+        pb.textContent = t('research.fuseIdleSub');
+        showDinoOnLawn(pd.id, false);
+        info.innerHTML = `
+          <h3>🧬 ${t('research.tabFusion')}</h3>
+          <p style="margin-top:8px">${t('research.fuseGuide')}</p>
+          <div class="skill-box" style="margin-top:14px">
+            <div class="t">📋 ${t('research.fuseRulesTitle')}</div>
+            <div class="d">${t('research.fuseRules')}</div>
+          </div>`;
+        return;
+      }
+
+      const F = fd.fusion;
+      const s = F.stats;
+      pa.textContent = fd.name;
+      pb.textContent = t('research.fusedFrom', { names: F.parents.map((p) => p.name).join(' + ') });
+      showDinoOnLawn(fd, celebrate);
+
+      const conflictHtml = F.conflicts.length
+        ? `<div class="res-section">
+            <div class="rs-t">⚖️ ${t('research.conflicts')}</div>
+            <div class="res-notes">${F.conflicts.map((c) => {
+              const statLbl = c.stat === 'lengthM' ? t('research.length') : t('stat.' + c.stat);
+              const losersTxt = c.losers.map((l) => `${l.dino.name}(${formatStatVal(c.stat, l.val)})`).join(' / ');
+              return `<div class="rnote"><b>${t('research.slot.' + c.slot)}</b> · ${t('research.conflictLine', {
+                stat: statLbl,
+                winner: c.winner.name,
+                wval: formatStatVal(c.stat, c.winnerVal),
+                losers: losersTxt,
+                trait: t('research.trait.' + c.winnerTrait.key),
+              })}</div>`;
+            }).join('')}
+            ${F.altExpressions.map((a) => `<div class="rnote alt">↳ ${a.colorOnly
+              ? t('research.altColor', { name: a.dino.name })
+              : t('research.altSlot', { name: a.dino.name, slot: t('research.slot.' + a.slot), trait: t('research.trait.' + a.trait.key) })}</div>`).join('')}
+            </div>
+          </div>`
+        : '';
+
+      info.innerHTML = `
+        <h3>🧬 ${fd.name}</h3>
+        <div class="en">${fd.en}</div>
+        <div class="res-tags" style="margin:6px 0 8px">${F.parents.map((p) => `<span class="rtag parent">${p.name}</span>`).join('')}</div>
+        <div class="res-bio">
+          <div class="bio-cell"><span>📏 ${t('research.length')}</span><b>${formatLength(F.lengthM, F.allWingspan)}</b><small>${F.lengthWinner}</small></div>
+          <div class="bio-cell"><span>⚖️ ${t('research.weight')}</span><b>${formatWeight(F.weightKg)}</b><small>${F.weightWinner}</small></div>
+        </div>
+        <div class="res-section">
+          <div class="rs-t">⚔️ ${t('research.attack')}</div>
+          <div class="res-tags">${F.attacks.map((a) => `<span class="rtag atk">${t('attack.' + a)}</span>`).join('')}</div>
+        </div>
+        <div class="res-section">
+          <div class="rs-t">🍖 ${t('research.food')}</div>
+          <div class="res-tags">${F.foods.map((f) => `<span class="rtag food">${t('food.' + f)}</span>`).join('')}</div>
+        </div>
+        <div class="res-section">
+          <div class="rs-t">📊 ${t('research.statsMax')}</div>
+          ${bar(t('stat.hp'), s.hp, 410, s.hp)}
+          ${bar(t('stat.atk'), s.atk, 38, s.atk)}
+          ${bar(t('stat.def'), s.def, 0.45, Math.round(s.def * 100) + '%')}
+          ${bar(t('stat.speed'), s.speed, 17, s.speed)}
+          ${bar(t('stat.atkRate'), s.atkRate, 1.8, fmtRate(s.atkRate))}
+          ${bar(t('stat.reach'), s.reach, 3.2, s.reach.toFixed(1))}
+        </div>
+        <div class="res-section">
+          <div class="rs-t">🧬 ${t('research.fusedTraits')}</div>
+          <div class="res-tags">${F.traits.map((tr) => `<span class="rtag trait">${t('research.slot.' + tr.slot)}：${tr.dino.name}·${t('research.trait.' + tr.trait.key)}</span>`).join('')}</div>
+        </div>
+        ${conflictHtml}`;
+    };
+
+    const render = (celebrate = false) => {
+      if (this.resTab === 'fusion') renderFusion(celebrate);
+      else renderIndex(celebrate);
+    };
+
+    n.querySelectorAll('[data-rtab]').forEach((tb) => tb.addEventListener('click', () => {
+      this.resTab = tb.dataset.rtab;
+      n.querySelectorAll('[data-rtab]').forEach((x) => x.classList.toggle('active', x === tb));
+      render(false);
+    }));
+    n.querySelector('[data-back]').addEventListener('click', () => {
+      const app = this.app;
+      if (app.showcase && app.showcase.biome !== app.menuBiome()) app.rebuildShowcase(app.menuBiome());
+      app.showcase?.setSelection(save.dino, save.rider);
+      this.show('title');
+    });
+    render(false);
     return n;
   }
 
@@ -1207,8 +1483,7 @@ export class UI {
             <button class="btn" data-a="resume">${t('pause.resume')}</button>
             <button class="btn ghost" data-a="restart">${t('pause.restart')}</button>
             ${canFullscreen() && !isStandalone() ? `<button class="btn ghost" data-a="fs">${isFullscreen() ? t('pause.fsExit') : t('pause.fs')}</button>` : ''}
-            <button class="btn ghost" data-a="settings">${t('pause.settings')}</button>
-            <button class="btn ghost" data-a="help">${t('pause.help')}</button>
+            <button class="btn ghost" data-a="settings">⚙️ ${t('title.settingsHelp')}</button>
             <button class="btn danger" data-a="quit">${t('pause.quit')}</button>
           </div>
         </div>

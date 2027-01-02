@@ -898,8 +898,8 @@ const TB = {
   };
 }
 
-// 密室城堡：直立的踏步和石墙共用道路网格，角色在每级末端平滑抬脚。
-const TREAD = 2, RISE = 0.3, FLIGHT = 12, STEPS = 8;
+// 密室城堡：直立的踏步和石墙共用道路网格，每一级都持续向上且更高，角色在每级末端平滑抬脚。
+const TREAD = 2, RISE = 0.6;
 function castleStairs(ctx, gb, gl, z0, z1) {
   const stone = [0x635f68, 0x56535b, 0x736c67, 0x514c52].map(v => col(v));
   const edge = col(0x39313b), trim = col(0xa08660), fire = col(0xff9c37);
@@ -953,16 +953,17 @@ function castleStairs(ctx, gb, gl, z0, z1) {
       if (ctx.stairEnd) return castleStairs(ctx, gb, gl, z0, z1);
       // 大块灰石板 + 两侧橙色火光线 + 每 12 米一块方形机关压板
       const tiles = [col(0x5a544e), col(0x645d56), col(0x4e4844), col(0x6a625a)];
-      const sz = 3, gap = 0.055, riser = col(0x393330);
+      const sz = 3, gap = 0.055, riser = col(0x302a26);
       for (let z = z0; z < z1 - 1e-6; z += sz) {
         const zb = Math.min(z1, z + sz);
+        const top = ctx.base(z) + 0.04;
+        const prev = ctx.base(z - sz) - 0.03;
+        if (top > prev + 0.08) gb.faceZ(-ROAD_HALF, ROAD_HALF, z, top, prev, riser, true);
         for (let x = -ROAD_HALF; x < ROAD_HALF - 1e-6; x += sz) {
           const xb = Math.min(ROAD_HALF, x + sz);
           const h = hash3(Math.round(x * 10), Math.round(z * 10), 5, ctx.seed);
           _c2.copy(tiles[Math.floor(h * 4) % 4]).multiplyScalar(0.88 + hash3(Math.round(x * 10), Math.round(z * 10), 6, ctx.seed) * 0.22);
-          const top = ctx.base(z) + 0.04;
           gb.quad(x + gap, xb - gap, z, zb - gap, top, top, _c2);
-          gb.faceZ(x + gap, xb - gap, z, top, ctx.base(z - sz) - 0.03, riser, true);
         }
       }
       const yF = (x, z) => ctx.base(z) + 0.08;
@@ -1027,18 +1028,21 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
   const addFlat = (a, b) => { flats.push({ a, b, h: rawBase((a + b) / 2) - B0 }); };
   for (const [a0, b0] of opts.flat || []) addFlat(a0, b0);
   const stairs = biome === 'castle';
+  const STAIR_H = 0.7;
   const stairEnd = biome === 'castle' && Number.isFinite(opts.summit) ? flats[0]?.a : 0;
   const base = (z) => {
     if (stairEnd) {
-      const d = clamp(z, 0, stairEnd);
-      // 每段八级台阶，然后留四级长度的休息平台。
+      // 每一级踏步持续向上（不留平平台），到终点首领平台 stairEnd 处平齐。
+      const d = Math.min(z, stairEnd);
       const step = Math.floor(d / TREAD);
-      const rise = Math.min(STEPS, step % FLIGHT + smooth(TREAD - .9, TREAD, d % TREAD));
-      return RISE * (Math.floor(step / FLIGHT) * STEPS + rise);
+      const frac = d - step * TREAD;
+      return RISE * (step + smooth(TREAD - 0.9, TREAD, frac));
     } else if (stairs) {
-      let steps = Math.max(0, Math.floor(z / 3));
-      for (const { a, b } of flats) steps -= Math.max(0, Math.floor(Math.min(z, b) / 3) - Math.floor(a / 3));
-      return steps * 0.3;
+      let steps = Math.floor(z / 3);
+      for (const { a, b } of flats) {
+        if (z > a) steps -= Math.floor(Math.min(z, b) / 3) - Math.floor(a / 3);
+      }
+      return steps * STAIR_H;
     }
     let h = (rawBase(z) - B0) * smooth(40, 300, z);
     for (const f of flats) {
@@ -1049,7 +1053,7 @@ export function createTrack(biome = 'jungle', scene, opts = {}) {
   };
   const sideFn = tb.side(noise);
   // 台阶下方的地形网格会沿斜线插值，留出一级高度，避免穿过踏面。
-  const roadDip = stairEnd ? -2 * RISE : stairs ? -0.31 : tb.roadDip || 0;
+  const roadDip = stairEnd ? -2 * RISE : stairs ? -(STAIR_H + 0.05) : tb.roadDip || 0;
   const tH = (x, z) => {
     const ax = Math.abs(x);
     return base(z) + (ax <= FLAT ? roadDip : sideFn(x, z, ax));

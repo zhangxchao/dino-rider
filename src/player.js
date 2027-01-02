@@ -288,7 +288,7 @@ export class Player {
 
     // --- 跳跃 ---
     if (ctl.enabled && ctl.jump && this.onGround && !(sk && sk.air)) {
-      this.vy = this.def.body === 'pterosaur' ? 16 : 11.5;
+      this.vy = (this.def.body === 'pterosaur' ? 16 : 11.5) + Math.max(0, this.slope) * this.fwd;
       this.onGround = false;
       g.audio.play('jump', { pitch: 1.2 - this.size.height * 0.08 });
       g.fx.dust.burst(this.pos, { count: 10, speed: 3, life: 0.6, size: 0.8, sizeEnd: 2, color: g.dustColor, alpha: 0.5, flat: true, up: 1 });

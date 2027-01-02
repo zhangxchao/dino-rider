@@ -406,7 +406,7 @@ export const BOSSES = {
                 skills: { meteor: '陨石雨', lavaCharge: '熔岩冲撞', eruption: '火山喷发' },
                 anim: { lavaCharge: 'charge', eruption: 'slam' }, projColor: 0xff6a1a, color: 0x3a2a2a },
   overlord:   { name: '暗影魔王', title: '远古终焉',   hp: 9375, dmg: 32, speed: 6, radius: 3.0, height: 7,
-                patterns: ['spiral', 'summon', 'voidLance'], summon: ['skeleton', 'mage', 'darkKnight'],
+                patterns: ['spiral', 'summon', 'voidLance'], summon: ['skeleton', 'mage', 'darkKnight'], summonCount: 6,
                 skills: { spiral: '暗影螺旋', summon: '亡灵召唤', voidLance: '虚空裂隙' },
                 anim: { spiral: 'barrage', voidLance: 'meteor' }, projColor: 0xb04aff, color: 0x1a1024, phases: 3 },
   mantis:     { name: '螳螂王', title: '虫巢之主', hp: 11250, arenaBonus: 20, dmg: 34, speed: 7.5, radius: 3.2, height: 7.5,

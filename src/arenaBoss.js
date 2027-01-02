@@ -11,6 +11,7 @@ import { clamp } from './util.js';
 const FAST = 0.5;                          // 前摇倍率（跑道里是 1）
 const POUNCE_BITE = 45, POUNCE_ORB = 15;   // 剧毒蛛后「毒牙扑杀」：三口 45 + 一颗毒球 15 = 150
 const WEB_DMG = 37;                        // 剧毒蛛后「蛛网陷阱」：斗兽场里每个目标这一招吃 37（三团蛛网只算一次）
+const SCYTHE_DMG = 135;                    // 螳螂王「十字斩」：斗兽场专属伤害 135
 export const BOSS_REST = [2.0, 3.2];       // 两招之间的间隔（秒）
 const _v = new THREE.Vector3();
 const orbGeo = new THREE.SphereGeometry(1, 10, 8);
@@ -168,7 +169,7 @@ const MOVE_DPS = {
   eruption: (B) => B * 1.1,
   spiral: (B) => B * 0.4 * 1.5,                   // 螺旋弹幕大约每秒扫中 1.5 发
   voidLance: (B) => B * 1.15,
-  scythe: (B, def) => B * 1.3 + def.arenaBonus,
+  scythe: () => SCYTHE_DMG,
   sweep: (B, def) => B * 1.1 + def.arenaBonus,
   blink: (B, def) => B * 1.4 + def.arenaBonus,
   web: () => WEB_DMG,
@@ -313,8 +314,9 @@ export function runMove(f, M, dt) {
         const list = summonWave(f.info.def);
         A.fx.pillar(f.pos, f.radius, 14, 1.2, col);
         const n = list.length;
+        const step = n > 4 ? (Math.PI * 1.5) / (n - 1) : 0.9;
         for (let i = 0; i < n; i++) {
-          const a = f.heading + (i - (n - 1) / 2) * 0.9;
+          const a = f.heading + (i - (n - 1) / 2) * step;
           A.summon(f, list[i], f.pos.x + Math.sin(a) * (f.radius + 2.5), f.pos.z + Math.cos(a) * (f.radius + 2.5));
         }
       }
